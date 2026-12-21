@@ -11,6 +11,8 @@
 #
 # Migrations run ONLY on the api surface so the two deployments never race.
 set -euo pipefail
+# Never fail silently: name the line and command that stopped the deploy.
+trap 'echo "deploy.sh failed at line ${LINENO}: ${BASH_COMMAND}" >&2' ERR
 
 SURFACE="${1:?usage: deploy.sh <api|admin> <git-ref> [root]}"
 REF="${2:?git ref (tag or commit) required}"
@@ -89,7 +91,8 @@ switch_to "${RELEASE}"
 # Checks this server's nginx → PHP-FPM → app, not public DNS: the APP_URL host is pinned to
 # 127.0.0.1 and the certificate is not verified (it may not be issued yet). Override the URL
 # with UEC_HEALTH_URL in shared/.env if needed.
-env_value() { grep -E "^$1=" "${ROOT}/shared/.env" | tail -n1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/; s/^'"'"'(.*)'"'"'$/\1/'; }
+# A missing key yields "" (grep exits 1 on no match, which pipefail would turn into a silent exit).
+env_value() { { grep -E "^$1=" "${ROOT}/shared/.env" || true; } | tail -n1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/; s/^'"'"'(.*)'"'"'$/\1/'; }
 HEALTH_URL="$(env_value UEC_HEALTH_URL)"
 if [[ -z "${HEALTH_URL}" ]]; then
   APP_URL="$(env_value APP_URL)"
