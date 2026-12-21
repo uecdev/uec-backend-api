@@ -67,10 +67,16 @@ Every integration:
 4. SMS fallback for undelivered WhatsApp OTPs is **[CONFIRM J.1 #5]** — no SMS provider has been chosen. In local/testing, an unconfigured WhatsApp skips delivery and logs it; in other environments the job fails loudly so the issue is visible.
 
 ## Firebase Cloud Messaging (HTTP v1)
-1. Firebase console → Project settings → Service accounts → generate a key (JSON). Store it outside the web root and set `FIREBASE_CREDENTIALS=/etc/uec/firebase.json`, or base64-encode it into `FIREBASE_CREDENTIALS_BASE64`. Set `FIREBASE_PROJECT_ID`.
+1. Firebase console → Project settings → Service accounts → generate a key (JSON). Save it as `storage/credentials/firebase.json` (gitignored, outside every storage disk and the web root; on a server that is `shared/storage/credentials/firebase.json`, kept across releases) and leave `FIREBASE_CREDENTIALS` empty. Alternatively set `FIREBASE_CREDENTIALS` to another path (relative paths start at the project root), or base64-encode the JSON into `FIREBASE_CREDENTIALS_BASE64`. Set `FIREBASE_PROJECT_ID`. Never put it in `storage/app/public` (served at `/storage`).
 2. Register the Android and iOS apps in the same project. Upload the **APNs auth key**. Send `google-services.json` and `GoogleService-Info.plist` to the mobile team (not committed to git).
-3. The backend sends to device tokens (registered via `POST /me/devices`) and removes tokens FCM reports as `UNREGISTERED`/invalid. Payload: `notification{title,body}` + `data{route,type}`.
-4. **Test:** Integrations → Firebase → Test connection (obtains an OAuth access token). Then send a campaign to your own account from Push notifications.
+3. The backend sends to device tokens (registered via `POST /me/devices`). Payload: `notification{title,body}` + `data{route,type}`; Android sound + high priority (plus `channel_id` when `FIREBASE_ANDROID_CHANNEL_ID` is set), APNs sound + priority 10.
+4. **Delivery rules** (`app/Integrations/Firebase/FcmClient.php`):
+   - A device is removed only when FCM blames the token: `UNREGISTERED`, `SENDER_ID_MISMATCH`, 404, or `INVALID_ARGUMENT` naming `message.token`. An `INVALID_ARGUMENT` about the payload is a plain failure, so a payload bug can never wipe the device table.
+   - One retry per send: an expired OAuth token (401) is refreshed; 429/5xx/no response waits for `Retry-After` (capped at 5 s).
+   - `THIRD_PARTY_AUTH_ERROR` means the APNs key is missing or wrong in Firebase: iOS sends fail, Android still works.
+   - `uec:prune` (daily) removes devices not seen for 270 days (`UEC_PUSH_STALE_DEVICE_DAYS`); the app re-registers on every launch, which refreshes `last_seen_at`.
+5. **What sends push:** admin campaigns (Engagement → Push notifications: everyone, platform, app version or chosen users; now or scheduled), the daily devotional and Saturday Sunday School reminders (Engagement → Mobile app, off by default), and subscription started / renewal failed / expired. Payment receipts and account notices are email only.
+6. **Test end to end:** sign in to the app on a phone and allow notifications, then Dashboard → Integrations → Firebase: enter that account's email → **Send test push**. It reports how many devices accepted it and removes expired registrations. Leave the email blank to check the credentials only.
 
 ## Google Sign-In
 1. Google Cloud console → OAuth consent screen → Credentials: create **Web**, **iOS** and **Android** OAuth clients. The Android client needs the SHA-1/SHA-256 of both the upload key and the Play app-signing key.

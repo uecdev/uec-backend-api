@@ -40,7 +40,8 @@ log "Linking shared state"
 rm -rf "${RELEASE}/storage"
 ln -s "${ROOT}/shared/storage" "${RELEASE}/storage"
 ln -s "${ROOT}/shared/.env" "${RELEASE}/.env"
-mkdir -p "${ROOT}/shared/storage"/{app/public,app/private,framework/{cache,sessions,views},logs}
+mkdir -p "${ROOT}/shared/storage"/{app/public,app/private,credentials,framework/{cache,sessions,views},logs}
+chmod 750 "${ROOT}/shared/storage/credentials"   # service-account keys (firebase.json): never world-readable
 
 cd "${RELEASE}"
 log "Installing PHP dependencies"

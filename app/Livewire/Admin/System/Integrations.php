@@ -31,6 +31,9 @@ class Integrations extends Component
     /** Integrations whose live test sends a real email to $testEmail. */
     public const MAIL_INTEGRATIONS = ['resend', 'zeptomail'];
 
+    /** Sends a real push to the devices of the account with $testEmail (blank: credentials check only). */
+    public const PUSH_INTEGRATION = 'firebase';
+
     public function mount(): void
     {
         $this->authorizeAbility('system.integrations');
@@ -42,8 +45,11 @@ class Integrations extends Component
         $this->authorizeAbility('system.integrations');
         if (in_array($integration, self::MAIL_INTEGRATIONS, true)) {
             $this->validate(['testEmail' => ['required', 'email']]);
+        } elseif ($integration === self::PUSH_INTEGRATION) {
+            $this->validate(['testEmail' => ['nullable', 'email']]);
         }
-        [$ok, $message] = $registry->test($integration, $this->testEmail);
+        $usesEmail = in_array($integration, [...self::MAIL_INTEGRATIONS, self::PUSH_INTEGRATION], true);
+        [$ok, $message] = $registry->test($integration, $usesEmail && $this->testEmail !== '' ? $this->testEmail : null);
         $this->results[$integration] = ['ok' => $ok, 'message' => $message, 'at' => now()->format('H:i:s')];
         $this->audit('integration.tested', null, $integration, ['ok' => $ok]);
     }

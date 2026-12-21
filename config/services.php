@@ -72,7 +72,11 @@ return [
         // Path to the service-account JSON, or the JSON itself base64-encoded.
         'credentials' => env('FIREBASE_CREDENTIALS'),
         'credentials_base64' => env('FIREBASE_CREDENTIALS_BASE64'),
+        // Optional: the Android notification channel the app creates (otherwise FCM's default channel).
+        'android_channel_id' => env('FIREBASE_ANDROID_CHANNEL_ID'),
         'timeout' => 10,
+        // Longest wait (seconds) before the single retry of a throttled or failed send.
+        'retry_max_wait' => 5,
     ],
 
     'google' => [

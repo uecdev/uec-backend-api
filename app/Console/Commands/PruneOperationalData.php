@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Enums\PaymentStatus;
+use App\Models\Device;
 use App\Models\Payment;
 use App\Models\RefreshToken;
 use Illuminate\Console\Attributes\Description;
@@ -12,12 +13,13 @@ use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\PersonalAccessToken;
 
 #[Signature('uec:prune {--log-days=90 : Keep integration and notification logs this many days}')]
-#[Description('Prune expired tokens, stale checkouts and old operational logs')]
+#[Description('Prune expired tokens, stale checkouts, push devices not seen for months and old operational logs')]
 class PruneOperationalData extends Command
 {
     public function handle(): int
     {
         $days = max(7, (int) $this->option('log-days'));
+        $staleBefore = now()->subDays(max(30, (int) config('uec.push.stale_device_days')));
 
         $counts = [
             'expired access tokens' => PersonalAccessToken::query()->where('expires_at', '<', now()->subDay())->delete(),
@@ -27,6 +29,8 @@ class PruneOperationalData extends Command
                 ->where('expires_at', '<', now()->subDay())->update(['status' => PaymentStatus::Abandoned->value, 'updated_at' => now()]),
             'integration logs' => DB::table('integration_logs')->where('created_at', '<', now()->subDays($days))->delete(),
             'notification logs' => DB::table('notification_logs')->where('created_at', '<', now()->subDays($days))->delete(),
+            'stale push devices' => Device::query()->where(fn ($q) => $q->where('last_seen_at', '<', $staleBefore)
+                ->orWhere(fn ($q) => $q->whereNull('last_seen_at')->where('updated_at', '<', $staleBefore)))->delete(),
             'processed webhooks' => DB::table('webhook_events')->whereIn('status', ['processed', 'ignored'])->where('created_at', '<', now()->subDays(180))->delete(),
         ];
 

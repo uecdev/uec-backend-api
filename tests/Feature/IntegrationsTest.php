@@ -31,19 +31,6 @@ use Tests\TestCase;
 
 class IntegrationsTest extends TestCase
 {
-    private function configureFirebase(): void
-    {
-        $pair = $this->rsaKeyPair();
-        config([
-            'services.firebase.project_id' => 'uec-test',
-            'services.firebase.credentials_base64' => base64_encode(json_encode([
-                'client_email' => 'fcm@uec-test.iam.gserviceaccount.com',
-                'private_key' => $pair['private'],
-                'token_uri' => 'https://oauth2.googleapis.com/token',
-            ])),
-        ]);
-    }
-
     private function fakeFcm(array $invalidTokens = []): void
     {
         Http::fake([

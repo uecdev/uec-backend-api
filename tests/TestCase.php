@@ -110,4 +110,17 @@ abstract class TestCase extends BaseTestCase
             'services.monnify.base_url' => 'https://sandbox.monnify.com',
         ]);
     }
+
+    /** A Firebase project with a locally generated service-account key; fake the HTTP calls yourself. */
+    protected function configureFirebase(): void
+    {
+        config([
+            'services.firebase.project_id' => 'uec-test',
+            'services.firebase.credentials_base64' => base64_encode(json_encode([
+                'client_email' => 'fcm@uec-test.iam.gserviceaccount.com',
+                'private_key' => $this->rsaKeyPair()['private'],
+                'token_uri' => 'https://oauth2.googleapis.com/token',
+            ])),
+        ]);
+    }
 }

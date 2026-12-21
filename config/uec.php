@@ -104,6 +104,9 @@ return [
         ],
         'batch_size' => 500,
         'concurrency' => 20,
+        // FCM tokens expire after 270 days without the app connecting; the app re-registers
+        // (POST /me/devices) on every launch, so a device not seen for this long is removed.
+        'stale_device_days' => (int) env('UEC_PUSH_STALE_DEVICE_DAYS', 270),
     ],
 
     'feedback' => [

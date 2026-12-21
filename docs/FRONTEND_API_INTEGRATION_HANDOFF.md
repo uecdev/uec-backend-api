@@ -257,11 +257,27 @@ Only `/branches` paginates (`page`, `per_page` ≤ 100, default 30; alphabetical
 | Integration | Initiated by | Frontend responsibility |
 |---|---|---|
 | **Paystack / Monnify checkout** | Backend (`/checkout`) | Open `authorization_url` in the in-app browser (Capacitor Browser). Listen for the `uecapp://payment/callback?reference=…` deep link (W3 redirect), close the browser, then poll `POST /me/subscription/verify` up to ~6 times over ~15 s while `pending`. Use `payment_providers[0]`. **No gateway SDK or public key is needed in the app.** |
-| **Firebase push** | Backend sends | Add `google-services.json` / `GoogleService-Info.plist` (from UEC). Request permission after sign-in, then `POST /me/devices`; re-POST when FCM rotates the token or the app version changes. Handle `data.route` (allow-listed paths) on tap from cold start and background. `data.type` values: `announcement`, `dde_daily`, `ssm_reminder`, `subscription_started`, `subscription_renewal_failed`, `subscription_expired`. |
+| **Firebase push** | Backend sends | See **Push notifications** below. |
 | **Google Sign-In** | App SDK → backend verifies | Configure the web/iOS/Android client IDs (from UEC) and the reversed iOS client ID URL scheme; send the ID token to `/auth/google`. |
 | **Avatars (Cloudinary)** | Backend uploads | Send the image as multipart `avatar`; display the returned `avatar_url` (already square 512 px, format/quality optimised). |
 | **WhatsApp OTP / ZeptoMail** | Backend only | Nothing. Phone OTPs arrive in WhatsApp (copy-code button), email OTPs by email. |
 | **Giving** | Website | Open `donation_url` from config in the in-app browser. |
+
+### Push notifications (Firebase Cloud Messaging)
+1. **Setup:** add `google-services.json` (Android) and `GoogleService-Info.plist` (iOS) from UEC; enable the Push Notifications capability and background mode *remote notifications* on iOS. UEC uploads the APNs key to Firebase.
+2. **Android channel:** create one notification channel at start-up (Android 8+). If its id is not FCM's default, UEC sets the same id in `FIREBASE_ANDROID_CHANNEL_ID`.
+3. **Permission:** ask **after sign-in** (Android 13+ and iOS both prompt). If refused, skip registration; ask again only from Settings.
+4. **Register:** get the FCM token and `POST /me/devices {token, platform, app_version, locale}` → `204`. Do this:
+   - after sign-in and after permission is granted;
+   - on **every app launch** while signed in (keeps the device active: devices not seen for 270 days are removed);
+   - when FCM rotates the token (token-refresh listener), and when the app version or language changes.
+   The call is an idempotent upsert; a token used by another account moves to the signed-in one.
+5. **Logout:** `DELETE /me/devices/{token}` (URL-encoded) **before** `POST /auth/logout`. Account deletion removes all devices on the server.
+6. **Payload:** `notification{title, body}` + `data{route?, type}` (all strings). Campaigns also send `data.campaign_id`.
+   - **Tap** (background or cold start): if `data.route` starts with an allow-listed prefix, navigate to it after the app is ready (and after auth restore); otherwise open home.
+   - **Foreground:** the OS does not show it; show an in-app banner with the title/body that navigates the same way on tap.
+7. **`data.type` values:** `announcement` (admin campaigns; admins may choose another type), `dde_daily`, `ssm_reminder`, `subscription_started`, `subscription_renewal_failed`, `subscription_expired`, `test` (admin test push, route `/tabs/home`).
+8. **Verify:** UEC's dashboard → Integrations → Firebase → *Send test push* to your account; it reports how many of your devices accepted it.
 
 ## F. Error handling
 | Status / code | Meaning | App behaviour |

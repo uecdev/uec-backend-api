@@ -34,6 +34,10 @@
         <env name="UEC_PRIVATE_DISK" value="local"/>
         <env name="UEC_PUBLIC_DISK" value="public"/>
         <env name="UEC_API_URL" value="https://api.uec.test"/>
+        <!-- Never pick up a real key from .env or storage/credentials; tests that push call configureFirebase(). -->
+        <env name="FIREBASE_PROJECT_ID" value=""/>
+        <env name="FIREBASE_CREDENTIALS" value="storage/framework/testing/no-firebase.json"/>
+        <env name="FIREBASE_CREDENTIALS_BASE64" value=""/>
         <env name="LOG_STACK" value="single"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>

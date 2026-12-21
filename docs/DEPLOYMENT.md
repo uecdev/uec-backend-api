@@ -41,7 +41,7 @@ Start from `.env.example`. The table lists the values that **must differ** per s
 | `SESSION_DOMAIN` | (unused) | `app.domainname.org` |
 | `UEC_CORS_ALLOWED_ORIGINS` | `https://app.domainname.org` (+ any approved web clients) | (unused) |
 
-**Mandatory for production:** `APP_ENV=production`, `APP_DEBUG=false` (`deploy.sh` refuses otherwise), `APP_KEY` identical on both, `LOG_LEVEL=warning`, `SESSION_SECURE_COOKIE=true`, `CACHE_STORE=redis`, `QUEUE_CONNECTION=redis`, `SESSION_DRIVER=redis`, `MAIL_MAILER=failover` (Resend, then ZeptoMail) with `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` and `ZEPTOMAIL_TOKEN` set on the **API** host (it sends the queued email and receives the webhook).
+**Mandatory for production:** `APP_ENV=production`, `APP_DEBUG=false` (`deploy.sh` refuses otherwise), `APP_KEY` identical on both, `LOG_LEVEL=warning`, `SESSION_SECURE_COOKIE=true`, `CACHE_STORE=redis`, `QUEUE_CONNECTION=redis`, `SESSION_DRIVER=redis`, `MAIL_MAILER=failover` (Resend, then ZeptoMail) with `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` and `ZEPTOMAIL_TOKEN` set on the **API** host (it sends the queued email and receives the webhook). Push needs `FIREBASE_PROJECT_ID` plus the service-account key at `shared/storage/credentials/firebase.json` (`chmod 640`, owner `deploy`, group `www-data`; `FIREBASE_CREDENTIALS` left empty) or `FIREBASE_CREDENTIALS_BASE64`, on the **API** host and on the **admin** host (for the *Send test push* button); the queue workers on the API host do the sending.
 
 Full variable reference: `.env.example` (grouped and commented) and [INTEGRATIONS.md](INTEGRATIONS.md) for provider keys.
 

@@ -10,6 +10,7 @@ use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 
 /**
  * Firebase Cloud Messaging HTTP v1 using a service account (OAuth2 JWT bearer grant).
@@ -42,12 +43,27 @@ class FcmClient
         $raw = null;
         if ($b64 = config('services.firebase.credentials_base64')) {
             $raw = base64_decode((string) $b64, true) ?: null;
-        } elseif (($path = config('services.firebase.credentials')) && is_readable((string) $path)) {
-            $raw = file_get_contents((string) $path) ?: null;
+        } elseif (is_readable($path = $this->credentialsPath())) {
+            $raw = file_get_contents($path) ?: null;
         }
         $json = $raw ? json_decode($raw, true) : null;
 
         return is_array($json) && isset($json['client_email'], $json['private_key']) ? $json : null;
+    }
+
+    /**
+     * FIREBASE_CREDENTIALS as given (a relative path is taken from the project root), or by default
+     * storage/credentials/firebase.json: gitignored, outside every storage disk and the web root,
+     * and on a server it lives in shared/storage, so it survives every release.
+     */
+    public function credentialsPath(): string
+    {
+        $path = trim((string) config('services.firebase.credentials'));
+        if ($path === '') {
+            return storage_path('credentials/firebase.json');
+        }
+
+        return preg_match('#^(/|[A-Za-z]:[\\\\/])#', $path) ? $path : base_path($path);
     }
 
     public function accessToken(): string
@@ -84,6 +100,10 @@ class FcmClient
     /**
      * Send one message per token, concurrently. Returns token => result.
      *
+     * Sends that fail for a temporary reason are retried once: an expired access token (401)
+     * gets a fresh token, and quota or server errors (429, 5xx, no response) wait for the
+     * Retry-After the server gives, up to services.firebase.retry_max_wait seconds.
+     *
      * @param  list<string>  $tokens
      * @param  array<string, string>  $data
      * @return array<string, string>
@@ -94,21 +114,26 @@ class FcmClient
             return [];
         }
 
-        $accessToken = $this->accessToken();
-        $url = sprintf('https://fcm.googleapis.com/v1/projects/%s/messages:send', config('services.firebase.project_id'));
         $results = [];
-
-        foreach (array_chunk($tokens, (int) config('uec.push.concurrency', 20)) as $chunk) {
+        foreach (array_chunk(array_values(array_unique($tokens)), max(1, (int) config('uec.push.concurrency', 20))) as $chunk) {
             $started = hrtime(true);
-            $responses = Http::pool(fn (Pool $pool) => array_map(
-                fn (string $token) => $pool->as($token)->withToken($accessToken)->acceptJson()->timeout((int) config('services.firebase.timeout', 10))
-                    ->post($url, ['message' => $this->message($token, $title, $body, $data)]),
-                $chunk,
-            ));
+            $outcomes = $this->sendChunk($chunk, $title, $body, $data);
+
+            $retry = array_keys(array_filter($outcomes, fn (array $o) => $o['retry']));
+            if ($retry !== []) {
+                if (array_filter($outcomes, fn (array $o) => $o['status'] === 401)) {
+                    $this->forgetAccessToken();
+                }
+                $wait = min((int) config('services.firebase.retry_max_wait', 5), max(array_map(fn ($t) => $outcomes[$t]['retry_after'], $retry)));
+                if ($wait > 0) {
+                    Sleep::for($wait)->seconds();
+                }
+                $outcomes = array_replace($outcomes, $this->sendChunk($retry, $title, $body, $data));
+            }
 
             $ok = 0;
             foreach ($chunk as $token) {
-                $results[$token] = $this->classify($responses[$token] ?? null);
+                $results[$token] = $outcomes[$token]['result'];
                 $ok += $results[$token] === self::RESULT_OK ? 1 : 0;
             }
             $this->writeBatchLog(count($chunk), $ok, $started);
@@ -117,33 +142,99 @@ class FcmClient
         return $results;
     }
 
+    /**
+     * @param  list<string>  $tokens
+     * @param  array<string, string>  $data
+     * @return array<string, array{result: string, retry: bool, retry_after: int, status: ?int}>
+     */
+    private function sendChunk(array $tokens, string $title, string $body, array $data): array
+    {
+        $accessToken = $this->accessToken();
+        $url = sprintf('https://fcm.googleapis.com/v1/projects/%s/messages:send', config('services.firebase.project_id'));
+
+        $responses = Http::pool(fn (Pool $pool) => array_map(
+            fn (string $token) => $pool->as($token)->withToken($accessToken)->acceptJson()->timeout((int) config('services.firebase.timeout', 10))
+                ->post($url, ['message' => $this->message($token, $title, $body, $data)]),
+            $tokens,
+        ));
+
+        $outcomes = [];
+        foreach ($tokens as $token) {
+            $response = $responses[$token] ?? null;
+            $response = $response instanceof Response ? $response : null;
+            $status = $response?->status();
+            $outcomes[$token] = [
+                'result' => $this->classify($response),
+                'retry' => $response === null || in_array($status, [401, 429, 500, 502, 503, 504], true),
+                'retry_after' => $response && is_numeric($response->header('Retry-After')) ? (int) $response->header('Retry-After') : 1,
+                'status' => $status,
+            ];
+        }
+
+        return $outcomes;
+    }
+
     /** @param array<string, string> $data */
     private function message(string $token, string $title, string $body, array $data): array
     {
+        $android = ['sound' => 'default'];
+        if ($channel = config('services.firebase.android_channel_id')) {
+            $android['channel_id'] = (string) $channel;
+        }
+
         return [
             'token' => $token,
             'notification' => ['title' => $title, 'body' => $body],
             'data' => array_map('strval', $data),
-            'android' => ['priority' => 'HIGH', 'notification' => ['sound' => 'default']],
+            'android' => ['priority' => 'HIGH', 'notification' => $android],
             'apns' => ['headers' => ['apns-priority' => '10'], 'payload' => ['aps' => ['sound' => 'default']]],
         ];
     }
 
-    private function classify(mixed $response): string
+    /**
+     * Only errors about the token itself remove the device. INVALID_ARGUMENT also covers a bad
+     * payload (e.g. data too large), which must never prune every device it was sent to.
+     */
+    private function classify(?Response $response): string
     {
-        if (! $response instanceof Response) {
+        if ($response === null) {
             return self::RESULT_ERROR;
         }
         if ($response->successful()) {
             return self::RESULT_OK;
         }
 
-        $code = $response->json('error.details.0.errorCode') ?? $response->json('error.status');
-        if (in_array($code, ['UNREGISTERED', 'INVALID_ARGUMENT', 'SENDER_ID_MISMATCH'], true) || $response->status() === 404) {
+        $codes = array_filter(array_merge(
+            array_column((array) $response->json('error.details', []), 'errorCode'),
+            [$response->json('error.status')],
+        ));
+
+        if (array_intersect($codes, ['UNREGISTERED', 'SENDER_ID_MISMATCH']) || $response->status() === 404) {
+            return self::RESULT_INVALID_TOKEN;
+        }
+        if (in_array('INVALID_ARGUMENT', $codes, true) && $this->blamesToken($response)) {
             return self::RESULT_INVALID_TOKEN;
         }
 
         return self::RESULT_ERROR;
+    }
+
+    private function blamesToken(Response $response): bool
+    {
+        foreach ((array) $response->json('error.details', []) as $detail) {
+            foreach ((array) ($detail['fieldViolations'] ?? []) as $violation) {
+                if (($violation['field'] ?? null) === 'message.token') {
+                    return true;
+                }
+            }
+        }
+
+        return str_contains(strtolower((string) $response->json('error.message')), 'registration token');
+    }
+
+    private function forgetAccessToken(): void
+    {
+        Cache::forget('fcm:access_token:'.sha1($this->credentials()['client_email'] ?? ''));
     }
 
     private function writeBatchLog(int $count, int $ok, int $started): void
@@ -162,7 +253,7 @@ class FcmClient
 
     public function ping(): bool
     {
-        Cache::forget('fcm:access_token:'.sha1($this->credentials()['client_email'] ?? ''));
+        $this->forgetAccessToken();
 
         return $this->accessToken() !== '';
     }
