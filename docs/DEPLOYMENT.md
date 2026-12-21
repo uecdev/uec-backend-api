@@ -75,6 +75,11 @@ bash deploy/deploy.sh admin main
 # First administrator
 cd /var/www/apps/uec/api/current && php artisan uec:admin:create --email=you@uec.org.ng --name="Your Name"
 
+# Bible text (the app's Bible shows "not found" until this runs). KJV is public domain; other versions need a licence.
+curl -fsSL -o /tmp/en_kjv.json https://raw.githubusercontent.com/thiagobodruk/bible/master/json/en_kjv.json
+php artisan uec:bible:import KJV /tmp/en_kjv.json --name="King James Version" --licence="Public domain"   # 31,102 verses
+rm /tmp/en_kjv.json
+
 # Web server, workers, scheduler
 sudo cp deploy/nginx/uecapi.iterationplus.com.conf /etc/nginx/sites-available/ && sudo ln -s ../sites-available/uecapi.iterationplus.com.conf /etc/nginx/sites-enabled/
 sudo cp deploy/nginx/uecapp.iterationplus.com.conf /etc/nginx/sites-available/ && sudo ln -s ../sites-available/uecapp.iterationplus.com.conf /etc/nginx/sites-enabled/
