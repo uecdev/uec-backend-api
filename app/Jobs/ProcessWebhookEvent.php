@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\WebhookEvent;
+use App\Services\Notifications\EmailDeliveryWebhookHandler;
 use App\Services\Payments\Webhooks\MonnifyWebhookHandler;
 use App\Services\Payments\Webhooks\PaystackWebhookHandler;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -36,6 +37,7 @@ class ProcessWebhookEvent implements ShouldQueue
         $handler = match ($event->provider) {
             'paystack' => app(PaystackWebhookHandler::class),
             'monnify' => app(MonnifyWebhookHandler::class),
+            'resend' => app(EmailDeliveryWebhookHandler::class),
         };
 
         try {

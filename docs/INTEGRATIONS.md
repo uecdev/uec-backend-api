@@ -12,7 +12,8 @@ Every integration:
 |---|---|---|
 | Paystack | Implemented; **awaiting live/test keys** | Automated tests against faked Paystack API (initialize, verify, webhooks, subscriptions, refunds, plan sync) |
 | Monnify | Implemented; **awaiting keys** | Automated tests against faked Monnify API (auth, init, query, card-token renewals, webhooks) |
-| Zoho ZeptoMail | Implemented as a Laravel mail transport; **awaiting token + verified domain** | Automated test of the HTTP payload; local pipeline verified end-to-end with the log mailer |
+| Resend | **Primary email provider**, implemented as a Laravel mail transport + signed delivery webhook; **awaiting API key, webhook secret + verified domain** | Automated tests of the HTTP payload, failover, webhook signature, delivery status and suppression |
+| Zoho ZeptoMail | **Fallback email provider** (used when Resend fails); **awaiting token + verified domain** | Automated test of the HTTP payload and of failover from Resend; local pipeline verified end-to-end with the log mailer |
 | WhatsApp Business (Cloud API) | Implemented; **awaiting WABA, phone number ID, token, approved templates** | Automated test of the authentication-template payload |
 | Firebase Cloud Messaging v1 | Implemented; **awaiting service account + project** | Automated tests (OAuth JWT grant, per-token send, invalid-token pruning, campaign counts) |
 | Google Sign-In | Implemented; **awaiting OAuth client IDs** | Automated tests with locally generated RSA keys and a faked JWKS endpoint |
@@ -39,13 +40,25 @@ Every integration:
 4. Checkouts are **card-only**, so the reusable card token can be charged for renewals (`/api/v1/merchant/cards/charge-card-token`). Card tokenization must be enabled on the Monnify contract. **[CONFIRM with Monnify]**
 5. Amounts are sent in naira (Monnify API); everything internal stays in kobo.
 
-## Zoho ZeptoMail
-1. Add and verify the sending domain (SPF, DKIM, DMARC) in ZeptoMail.
+## Email: Resend (primary) → Zoho ZeptoMail (fallback)
+`MAIL_MAILER=failover` sends every email (OTP codes, welcome, password changed, email/phone changed, account deleted, payment receipts, subscription started/renewed/plan changed/renewal failed/cancelled/expired/reactivated) through **Resend**. If Resend rejects the email, cannot be reached or has no key, the same email goes through **ZeptoMail**, and Resend is skipped for the next 60 seconds. The order comes from `MAIL_FAILOVER_MAILERS` (default `resend,zeptomail`). Every attempt is in `integration_logs`. The delivery log (Push notifications → Delivery log) shows which provider sent each email.
+
+### Resend
+1. Resend → Domains: add the sending domain (e.g. `domainname.org`) and add the DNS records it shows (SPF, DKIM, bounce MX). `MAIL_FROM_ADDRESS` must be on this domain.
+2. Resend → API Keys: create a key with **Sending access** (restricted to that domain) → `RESEND_API_KEY`.
+3. Resend → Webhooks → Add endpoint `https://api.<domain>/api/v1/webhooks/resend`. Select `email.delivered`, `email.delivery_delayed`, `email.bounced`, `email.complained`, `email.failed` and `email.suppressed`. Copy the **signing secret** (`whsec_…`) → `RESEND_WEBHOOK_SECRET`.
+4. Webhooks are verified (Svix signature, 5-minute replay window), de-duplicated by `svix-id` and processed on the `webhooks` queue (Operations → Webhooks lists them; failed ones can be reprocessed). They:
+   - set the delivery status on the matching delivery-log row. A status never goes backwards: a late "delivered" never hides a bounce.
+   - add the address to `email_suppressions` on a **permanent** bounce, a spam complaint or a Resend suppression. Transactional notices then skip email for that address. OTP emails are still attempted because the member asked for one, and verifying an email OTP removes the suppression.
+5. Keep open/click tracking **off** in Resend (privacy; the app ignores those events).
+6. **Test:** Integrations → Resend → Send test email (sends through Resend only).
+
+### Zoho ZeptoMail (fallback)
+1. Add and verify the **same** sending domain (SPF, DKIM) in ZeptoMail, so fallback emails are authenticated too.
 2. Create a Mail Agent → SMTP/API → copy the **Send Mail token** → `ZEPTOMAIL_TOKEN` (without the `Zoho-enczapikey` prefix).
-3. `MAIL_MAILER=zeptomail`, `MAIL_FROM_ADDRESS` on the verified domain, `ZEPTOMAIL_HOST` for your data centre (`api.zeptomail.com`, `.eu`, `.in`).
-4. Optional `ZEPTOMAIL_BOUNCE_ADDRESS` (configured in ZeptoMail).
-5. Emails: OTP codes, welcome, password changed, email/phone changed, account deleted, payment receipts, subscription started/renewed/plan changed/renewal failed/cancelled/expired/reactivated.
-6. **Test:** Integrations → ZeptoMail → Send test email.
+3. `ZEPTOMAIL_HOST` for your data centre (`api.zeptomail.com`, `.eu`, `.in`); optional `ZEPTOMAIL_BOUNCE_ADDRESS` (configured in ZeptoMail).
+4. ZeptoMail delivery events are not consumed. Bounces of fallback emails show only in the ZeptoMail console.
+5. **Test:** Integrations → Zoho ZeptoMail → Send test email (sends through ZeptoMail only).
 
 ## WhatsApp Business Platform
 1. Meta Business → WhatsApp → create the app and add the phone number. Copy the **phone number ID** and **WABA ID**. Create a **system-user permanent token** with `whatsapp_business_messaging`.

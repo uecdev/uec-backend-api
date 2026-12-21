@@ -37,7 +37,12 @@ return [
 
     'mailers' => [
 
-        // Zoho ZeptoMail HTTP API (App\Integrations\ZeptoMail\ZeptoMailTransport)
+        // Resend HTTP API (App\Integrations\Resend\ResendTransport): the primary provider
+        'resend' => [
+            'transport' => 'resend',
+        ],
+
+        // Zoho ZeptoMail HTTP API (App\Integrations\ZeptoMail\ZeptoMailTransport): the fallback
         'zeptomail' => [
             'transport' => 'zeptomail',
         ],
@@ -66,10 +71,6 @@ return [
             // ],
         ],
 
-        'resend' => [
-            'transport' => 'resend',
-        ],
-
         'sendmail' => [
             'transport' => 'sendmail',
             'path' => env('MAIL_SENDMAIL_PATH', '/usr/sbin/sendmail -bs -i'),
@@ -84,12 +85,11 @@ return [
             'transport' => 'array',
         ],
 
+        // Production default (MAIL_MAILER=failover): try each mailer in order. A provider that
+        // fails is skipped for retry_after seconds, so an outage doesn't slow every send.
         'failover' => [
             'transport' => 'failover',
-            'mailers' => [
-                'smtp',
-                'log',
-            ],
+            'mailers' => array_values(array_filter(array_map('trim', explode(',', (string) env('MAIL_FAILOVER_MAILERS', 'resend,zeptomail'))))),
             'retry_after' => 60,
         ],
 

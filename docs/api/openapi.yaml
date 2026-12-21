@@ -796,6 +796,24 @@ paths:
         '200': { description: Queued or duplicate }
         '401': { description: Invalid signature }
 
+  /webhooks/resend:
+    post:
+      tags: [Gateways]
+      operationId: resendWebhook
+      summary: W4 Resend email delivery events
+      description: >-
+        Signed the Svix way: `svix-signature` lists `v1,<base64 HMAC-SHA256(secret, "{svix-id}.{svix-timestamp}.{raw body}")>`;
+        the timestamp must be within 5 minutes. De-duplicated by `svix-id`, then processed on the `webhooks` queue.
+        Handles email.delivered, email.delivery_delayed, email.bounced, email.complained, email.failed, email.suppressed
+        (others are recorded and ignored). Permanent bounces, complaints and suppressions stop later notices to that address.
+      security: [{ resendSignature: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: 'Queued or duplicate', content: { application/json: { schema: { type: object, properties: { status: { type: string, enum: [queued, duplicate] } } } } } }
+        '400': { description: Body is not JSON }
+        '401': { description: Invalid or expired signature }
+        '503': { description: RESEND_WEBHOOK_SECRET is not configured }
+
   /payments/callback:
     get:
       tags: [Gateways]
@@ -817,6 +835,7 @@ components:
       description: Access token from login/refresh (expires after 15 minutes).
     paystackSignature: { type: apiKey, in: header, name: x-paystack-signature }
     monnifySignature: { type: apiKey, in: header, name: monnify-signature }
+    resendSignature: { type: apiKey, in: header, name: svix-signature }
 
   parameters:
     AcceptLanguage: { name: Accept-Language, in: header, schema: { type: string, enum: [en, pcm, ig] }, description: Language for server-generated messages }

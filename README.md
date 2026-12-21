@@ -35,7 +35,7 @@ npm run typecheck && npm run build
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design, modules, flows, decisions |
 | [docs/DATABASE.md](docs/DATABASE.md) | Schema and ERD |
 | [docs/SECURITY.md](docs/SECURITY.md) | Authentication, authorization, OWASP mapping, operations |
-| [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | Paystack, Monnify, ZeptoMail, WhatsApp, FCM, Google, Cloudinary, S3, Redis |
+| [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | Paystack, Monnify, Resend, ZeptoMail, WhatsApp, FCM, Google, Cloudinary, S3, Redis |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Environments, DNS/TLS, Nginx, workers, scheduler, CI/CD, rollback, backups |
 | [docs/TESTING.md](docs/TESTING.md) | Test suite, contract checks, smoke checks |
 | [docs/REQUIREMENTS_TRACEABILITY.md](docs/REQUIREMENTS_TRACEABILITY.md) | Requirement → implementation → test → status |

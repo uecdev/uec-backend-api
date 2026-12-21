@@ -31,6 +31,15 @@ return [
         'timeout' => 20,
     ],
 
+    // Primary email provider (HTTP API). Delivery events arrive on POST /api/v1/webhooks/resend,
+    // signed with the endpoint's signing secret ("whsec_…") from the Resend dashboard.
+    'resend' => [
+        'key' => env('RESEND_API_KEY'),
+        'webhook_secret' => env('RESEND_WEBHOOK_SECRET'),
+        'timeout' => 15,
+    ],
+
+    // Fallback email provider: used by the "failover" mailer when Resend fails.
     'zeptomail' => [
         'token' => env('ZEPTOMAIL_TOKEN'),
         // api.zeptomail.com | api.zeptomail.eu | api.zeptomail.in

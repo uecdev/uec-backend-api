@@ -28,6 +28,9 @@ class Integrations extends Component
 
     public string $testEmail = '';
 
+    /** Integrations whose live test sends a real email to $testEmail. */
+    public const MAIL_INTEGRATIONS = ['resend', 'zeptomail'];
+
     public function mount(): void
     {
         $this->authorizeAbility('system.integrations');
@@ -37,7 +40,7 @@ class Integrations extends Component
     public function test(string $integration, IntegrationRegistry $registry): void
     {
         $this->authorizeAbility('system.integrations');
-        if ($integration === 'zeptomail') {
+        if (in_array($integration, self::MAIL_INTEGRATIONS, true)) {
             $this->validate(['testEmail' => ['required', 'email']]);
         }
         [$ok, $message] = $registry->test($integration, $this->testEmail);

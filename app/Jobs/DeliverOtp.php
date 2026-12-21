@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\Notification;
 use Throwable;
 
 /**
- * Sends an OTP: phone → WhatsApp authentication template; email → ZeptoMail.
+ * Sends an OTP: phone → WhatsApp authentication template; email → the default mailer
+ * (Resend, falling back to ZeptoMail). Suppressed addresses are still attempted.
  * Runs on the high-priority "otp" queue. Codes are never logged.
  */
 class DeliverOtp implements ShouldQueue
@@ -54,7 +55,10 @@ class DeliverOtp implements ShouldQueue
             Notification::route('mail', $this->destination)
                 ->notifyNow((new OtpCodeNotification($this->code, $this->purpose))->locale($this->locale));
         } catch (Throwable $e) {
-            $this->log('failed', $masked, null, $e->getMessage());
+            // Email failures are logged by LogNotificationDelivery (Laravel's NotificationFailed event).
+            if ($this->channel === 'phone') {
+                $this->log('failed', $masked, null, $e->getMessage());
+            }
             throw $e;
         }
     }

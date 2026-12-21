@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\BibleController;
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\DevotionalController;
 use App\Http\Controllers\Api\V1\DirectoryController;
+use App\Http\Controllers\Api\V1\EmailWebhookController;
 use App\Http\Controllers\Api\V1\FeedbackController;
 use App\Http\Controllers\Api\V1\HymnController;
 use App\Http\Controllers\Api\V1\MeController;
@@ -107,5 +108,6 @@ Route::middleware('throttle:api')->group(function () {
 Route::middleware('throttle:webhooks')->group(function () {
     Route::post('webhooks/paystack', [PaymentWebhookController::class, 'paystack'])->name('webhooks.paystack');
     Route::post('webhooks/monnify', [PaymentWebhookController::class, 'monnify'])->name('webhooks.monnify');
+    Route::post('webhooks/resend', [EmailWebhookController::class, 'resend'])->name('webhooks.resend');
     Route::get('payments/callback', [PaymentWebhookController::class, 'callback'])->name('payments.callback');
 });

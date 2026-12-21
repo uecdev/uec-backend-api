@@ -7,13 +7,12 @@
 | Environment | API | Admin dashboard |
 |---|---|---|
 | Production | `https://api.domainname.org` | `https://app.domainname.org` |
-| Staging | `https://api-staging.domainname.org` | `https://app-staging.domainname.org` |
 | Development | `http://localhost:8000` (UEC_SURFACE=all serves both) | same host, `/login` |
 
 Both surfaces run the **same repository** with different `.env` files and share one PostgreSQL database, one Redis and one S3 bucket. The API host also runs the queue workers and the scheduler. They can be one server with two Nginx vhosts, or two servers.
 
 ## 2. Server requirements
-- Ubuntu 22.04/24.04 LTS (or equivalent), Nginx, PHP-FPM **8.4+** with extensions: `pdo_pgsql`, `pgsql`, `mbstring`, `intl`, `gd`, `bcmath`, `zip`, `sodium`, `curl`, `openssl`, `fileinfo`, `exif` (+ `redis` optional).
+- Ubuntu 22.04/24.04 LTS (or equivalent), Nginx, PHP-FPM **8.5+** with extensions: `pdo_pgsql`, `pgsql`, `mbstring`, `intl`, `gd`, `bcmath`, `zip`, `sodium`, `curl`, `openssl`, `fileinfo`, `exif` (+ `redis` optional).
 - Composer 2, Node.js 22 (admin build only), Git.
 - PostgreSQL **15+** (managed service recommended); the `pg_trgm` extension must be available (the migration creates it).
 - Redis **7** with AOF persistence.
@@ -25,11 +24,10 @@ Both surfaces run the **same repository** with different `.env` files and share 
 |---|---|---|
 | `api` | A / AAAA (or CNAME to the load balancer) | API server IP |
 | `app` | A / AAAA | Admin server IP |
-| `api-staging`, `app-staging` | A / AAAA | Staging server IPs |
 
 TLS uses Let's Encrypt: `sudo certbot --nginx -d api.domainname.org` and `-d app.domainname.org` (auto-renewal via the certbot timer). Behind a load balancer or Cloudflare, terminate TLS there and set `TRUSTED_PROXIES`.
 
-Mail DNS for ZeptoMail: add the SPF, DKIM and DMARC records ZeptoMail shows for the sending domain.
+Mail DNS: verify the sending domain in **both** Resend and ZeptoMail and add the SPF, DKIM (and Resend's bounce MX) records each shows, plus one DMARC record. Fallback emails only land if ZeptoMail is verified too.
 
 ## 4. Environment configuration
 Start from `.env.example`. The table lists the values that **must differ** per surface; everything else is shared (same DB, Redis, `APP_KEY`, integration keys).
@@ -43,15 +41,22 @@ Start from `.env.example`. The table lists the values that **must differ** per s
 | `SESSION_DOMAIN` | (unused) | `app.domainname.org` |
 | `UEC_CORS_ALLOWED_ORIGINS` | `https://app.domainname.org` (+ any approved web clients) | (unused) |
 
-**Mandatory for production:** `APP_ENV=production`, `APP_DEBUG=false` (`deploy.sh` refuses otherwise), `APP_KEY` identical on both, `LOG_LEVEL=warning`, `SESSION_SECURE_COOKIE=true`, `CACHE_STORE=redis`, `QUEUE_CONNECTION=redis`, `SESSION_DRIVER=redis`.
+**Mandatory for production:** `APP_ENV=production`, `APP_DEBUG=false` (`deploy.sh` refuses otherwise), `APP_KEY` identical on both, `LOG_LEVEL=warning`, `SESSION_SECURE_COOKIE=true`, `CACHE_STORE=redis`, `QUEUE_CONNECTION=redis`, `SESSION_DRIVER=redis`, `MAIL_MAILER=failover` (Resend, then ZeptoMail) with `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` and `ZEPTOMAIL_TOKEN` set on the **API** host (it sends the queued email and receives the webhook).
 
 Full variable reference: `.env.example` (grouped and commented) and [INTEGRATIONS.md](INTEGRATIONS.md) for provider keys.
 
 ## 5. First-time installation
 ```bash
 # On each host, as the deploy user
-sudo mkdir -p /var/www/uec-api/shared /var/www/uec-admin/shared /var/log/uec
-sudo chown -R deploy:www-data /var/www/uec-api /var/www/uec-admin /var/log/uec
+sudo mkdir -p /var/www/apps/uec/api/shared /var/www/apps/uec/admin/shared /var/log/uec
+sudo chown -R deploy:www-data /var/www/apps/uec /var/log/uec
+sudo mkdir -p /var/www/apps/uec/api/shared/storage /var/www/apps/uec/admin/shared/storage
+sudo setfacl -R -m u:www-data:rwX,u:deploy:rwX -m d:u:www-data:rwX,d:u:deploy:rwX \
+  /var/www/apps/uec/api/shared/storage /var/www/apps/uec/admin/shared/storage   # both users write logs/cache
+echo 'deploy ALL=NOPASSWD: /usr/bin/systemctl reload php8.5-fpm' | sudo tee /etc/sudoers.d/uec-deploy
+
+# The server pulls code over SSH: as `deploy`, `ssh-keygen -t ed25519`, add the public key to
+# GitHub → repo → Settings → Deploy keys (read-only), then `ssh -T git@github.com` once.
 
 # Database (once)
 sudo -u postgres psql -c "CREATE ROLE uec_api LOGIN PASSWORD '…';"
@@ -59,16 +64,16 @@ sudo -u postgres psql -c "CREATE DATABASE uec_api OWNER uec_api;"
 sudo -u postgres psql -d uec_api -c "CREATE EXTENSION IF NOT EXISTS pg_trgm;"   # if the app role cannot create extensions
 
 # Environment
-cp .env.example /var/www/uec-api/shared/.env      # edit: UEC_SURFACE=api …
-cp .env.example /var/www/uec-admin/shared/.env    # edit: UEC_SURFACE=admin …
+cp .env.example /var/www/apps/uec/api/shared/.env      # edit: UEC_SURFACE=api …
+cp .env.example /var/www/apps/uec/admin/shared/.env    # edit: UEC_SURFACE=admin …
 php artisan key:generate --show                    # paste the SAME key into both .env files
 
 # First release (runs migrations + seeds roles/plans/categories on the API surface)
-bash deploy/deploy.sh api   v1.0.0
-bash deploy/deploy.sh admin v1.0.0
+bash deploy/deploy.sh api   main
+bash deploy/deploy.sh admin main
 
 # First administrator
-cd /var/www/uec-api/current && php artisan uec:admin:create --email=you@uec.org.ng --name="Your Name"
+cd /var/www/apps/uec/api/current && php artisan uec:admin:create --email=you@uec.org.ng --name="Your Name"
 
 # Web server, workers, scheduler
 sudo cp deploy/nginx/api.domainname.org.conf /etc/nginx/sites-available/ && sudo ln -s ../sites-available/api.domainname.org.conf /etc/nginx/sites-enabled/
@@ -89,20 +94,20 @@ PHP-FPM: `upload_max_filesize = 60M`, `post_max_size = 64M`, `memory_limit = 256
 ## 7. CI/CD (GitHub Actions)
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci.yml` | PRs, pushes to `main`, and as a reusable gate | Composer install → Pint `--test` → secret scan → PHPUnit (parallel) on PostgreSQL 17 + Redis 7 services; `npm ci` → `tsc --noEmit` → `vite build` |
-| `deploy.yml` | push to `main` → **staging**; tag `v*` → **production**; manual dispatch (environment, surface, deploy/rollback) | Runs CI first, then SSHes to each host and runs `deploy/deploy.sh` for **api** then **admin** (one at a time, API first because it owns migrations). Production uses the `production` GitHub environment, so add required reviewers there. |
+| `ci.yml` | PRs, and as the reusable test gate of `deploy.yml` | Composer install → Pint `--test` → secret scan → PHPUnit on PostgreSQL 17 + Redis 7 services; `npm ci` → `tsc --noEmit` → `vite build` |
+| `deploy.yml` | push to `main` → **production**; manual dispatch (surface, deploy/rollback) | Runs CI first, then SSHes to each host and runs `deploy/deploy.sh` with the exact commit SHA for **api** then **admin** (one at a time, API first because it owns migrations; a failed API release stops the admin one). There is no staging environment: test locally before pushing to `main`. Adding required reviewers to the `production` GitHub environment makes every push wait for approval. |
 
-Repository secrets (per environment): `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, `DEPLOY_USER`, `API_HOST`, `ADMIN_HOST`, `DEPLOY_REPO`. Application secrets stay in each host's `shared/.env` and are never stored in GitHub.
+Secrets of the `production` GitHub environment: `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, `DEPLOY_USER`, `API_HOST`, `ADMIN_HOST`, `DEPLOY_REPO`. Application secrets stay in each host's `shared/.env` and are never stored in GitHub.
 
 `deploy/deploy.sh` (zero downtime):
 1. Validates `shared/.env` (surface matches, `APP_DEBUG=false`).
-2. Clones the ref into `releases/<timestamp>`.
+2. Fetches the commit (shallow) into `releases/<timestamp>`.
 3. Links the shared `storage/` and `.env`, so uploads and logs persist across releases.
 4. Runs `composer install --no-dev -o`; on the admin surface also `npm ci && npm run typecheck && npm run build`.
 5. On the API surface: `migrate --force` and the idempotent seeders.
 6. `php artisan optimize` (config, routes, views, events).
 7. Atomic symlink switch, then FPM reload and `queue:restart`.
-8. `/up` health check, then prunes to 5 releases.
+8. `/up` health check. On failure it switches back to the previous release, deletes the failed one and exits non-zero (migrations stay applied — they are additive). On success it prunes to 5 releases.
 
 ## 8. Rollback
 - **Code:** `bash deploy/rollback.sh api` (or `admin`), or run the Deploy workflow with `action: rollback`. This switches `current` to the previous release and re-caches.

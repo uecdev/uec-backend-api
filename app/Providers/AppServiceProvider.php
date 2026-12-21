@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Integrations\Resend\ResendTransport;
 use App\Integrations\ZeptoMail\ZeptoMailTransport;
 use App\Models\User;
 use App\Services\Settings\AppSettings;
@@ -32,6 +33,8 @@ class AppServiceProvider extends ServiceProvider
         // super_admin bypasses every permission check (granular checks still apply to other roles).
         Gate::before(fn (User $user) => $user->hasRole('super_admin') ? true : null);
 
+        // Resend is the primary provider, ZeptoMail the fallback (see the "failover" mailer).
+        Mail::extend('resend', fn () => new ResendTransport((string) config('services.resend.key')));
         Mail::extend('zeptomail', fn () => new ZeptoMailTransport(
             (string) config('services.zeptomail.token'),
             (string) config('services.zeptomail.host'),

@@ -1,27 +1,21 @@
 name: Deploy
 
-# Independent deployment of the API (api.<domain>) and the admin dashboard (app.<domain>).
-# Staging deploys on every push to main; production deploys on version tags, gated by the
-# "production" GitHub environment (required reviewers recommended). Tests must pass first.
+# Every push to main deploys to production: the API (api.<domain>) first, because it owns
+# migrations, then the admin dashboard (app.<domain>). The CI suite must pass first.
+# Run it manually (Actions → Deploy → Run workflow) to redeploy one surface or to roll back.
 
 on:
   push:
     branches: [main]
-    tags: ['v*']
   workflow_dispatch:
     inputs:
-      environment:
-        description: Target environment
-        type: choice
-        options: [staging, production]
-        default: staging
       surface:
-        description: Which surface(s) to deploy
+        description: Which surface(s)
         type: choice
         options: [both, api, admin]
         default: both
       action:
-        description: Deploy the current ref, or roll back to the previous release
+        description: Deploy the selected branch, or roll back to the previous release
         type: choice
         options: [deploy, rollback]
         default: deploy
@@ -34,36 +28,30 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
-      environment: ${{ steps.p.outputs.environment }}
       surfaces: ${{ steps.p.outputs.surfaces }}
     steps:
       - id: p
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "environment=${{ inputs.environment }}" >> "$GITHUB_OUTPUT"
-            case "${{ inputs.surface }}" in
-              both) echo 'surfaces=["api","admin"]' >> "$GITHUB_OUTPUT" ;;
-              *) echo "surfaces=[\"${{ inputs.surface }}\"]" >> "$GITHUB_OUTPUT" ;;
-            esac
-          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
-            echo "environment=production" >> "$GITHUB_OUTPUT"; echo 'surfaces=["api","admin"]' >> "$GITHUB_OUTPUT"
-          else
-            echo "environment=staging" >> "$GITHUB_OUTPUT"; echo 'surfaces=["api","admin"]' >> "$GITHUB_OUTPUT"
-          fi
+          case "${{ inputs.surface || 'both' }}" in
+            both) echo 'surfaces=["api","admin"]' >> "$GITHUB_OUTPUT" ;;
+            *) echo "surfaces=[\"${{ inputs.surface }}\"]" >> "$GITHUB_OUTPUT" ;;
+          esac
 
   deploy:
     needs: [tests, plan]
     if: always() && needs.plan.result == 'success' && (needs.tests.result == 'success' || needs.tests.result == 'skipped')
     runs-on: ubuntu-latest
-    environment: ${{ needs.plan.outputs.environment }}
+    environment: production
     strategy:
       max-parallel: 1          # API first (owns migrations), then admin
+      fail-fast: true          # a failed API release stops the admin release
       matrix:
         surface: ${{ fromJSON(needs.plan.outputs.surfaces) }}
     concurrency:
-      group: deploy-${{ needs.plan.outputs.environment }}-${{ matrix.surface }}
+      group: deploy-production-${{ matrix.surface }}
       cancel-in-progress: false
     steps:
+      - uses: actions/checkout@v4
       - name: Configure SSH
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -76,11 +64,11 @@ jobs:
         env:
           HOST: ${{ matrix.surface == 'api' && secrets.API_HOST || secrets.ADMIN_HOST }}
           USER: ${{ secrets.DEPLOY_USER }}
-          REF: ${{ github.ref_name }}
+          REF: ${{ github.sha }}   # the exact commit that passed CI
           ACTION: ${{ github.event_name == 'workflow_dispatch' && inputs.action || 'deploy' }}
         run: |
           if [ "$ACTION" = "rollback" ]; then
-            ssh "$USER@$HOST" "bash /var/www/uec-${{ matrix.surface }}/current/deploy/rollback.sh ${{ matrix.surface }}"
+            ssh "$USER@$HOST" "bash /var/www/apps/uec/${{ matrix.surface }}/current/deploy/rollback.sh ${{ matrix.surface }}"
           else
             ssh "$USER@$HOST" "UEC_REPO='${{ secrets.DEPLOY_REPO }}' bash -s" < deploy/deploy.sh -- "${{ matrix.surface }}" "$REF"
           fi

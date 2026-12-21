@@ -7,7 +7,7 @@
 
 ## 1. What this system is
 
-One Laravel 13 application (PHP 8.4+, PostgreSQL, Redis) that powers two products:
+One Laravel 13 application (PHP 8.5+, PostgreSQL, Redis) that powers two products:
 
 | Surface | Domain | Who uses it | Technology |
 |---|---|---|---|
@@ -67,7 +67,7 @@ routes/console.php         scheduler
 resources/ts/              TypeScript: Livewire/Alpine bootstrap, charts (code-split)
 resources/css/admin.css    Tailwind v4 design tokens (UEC green/cream/gold)
 deploy/                    nginx vhosts, Supervisor, cron, deploy.sh, rollback.sh
-.github/workflows/         CI (tests + typecheck + build) and Deploy (per surface, staging/production)
+.github/workflows/         CI (tests + typecheck + build) and Deploy (per surface, push to main → production)
 ```
 
 ## 3. Module map
@@ -82,7 +82,7 @@ deploy/                    nginx vhosts, Supervisor, cron, deploy.sh, rollback.s
 | Personal sync | `SyncController`, `DevotionalController@progress` | #27–#28, #40–#44 |
 | Subscriptions & payments | `SubscriptionService`, `PaymentService`, `PaymentGatewayManager`, `PaystackGateway`, `MonnifyGateway`, webhook handlers | #45–#51, W1–W3 |
 | Feedback | `FeedbackController` | #52 |
-| Notifications | `UecNotification` subclasses, `WhatsAppChannel`, `FcmChannel`, `ZeptoMailTransport`, `LogNotificationDelivery` | H.2 |
+| Notifications | `UecNotification` subclasses, `WhatsAppChannel`, `FcmChannel`, `ResendTransport`, `ZeptoMailTransport`, `LogNotificationDelivery`, `EmailWebhookIngestor`, `EmailDeliveryWebhookHandler` | H.2, W4 |
 | Analytics & reports | `DashboardMetrics`, `ReportBuilder` | admin |
 | Audit & operations | `AuditLogger`, `IntegrationRegistry`, `HealthCheck` | admin |
 
@@ -96,7 +96,7 @@ Modules from the original brief that the designs do not include (sermons, minist
 All errors go through `bootstrap/app.php` and come out in the contract shape `{ message, code?, errors? }`. Stack traces are never returned.
 
 ### 4.2 Sign-up with OTP
-`POST /auth/register` validates the input and stores an encrypted draft plus an HMAC-hashed code in Redis (`verification:{id}`, 10-minute validity). It then queues `DeliverOtp` on the high-priority `otp` queue: WhatsApp template for phones, ZeptoMail for email. `POST /auth/register/verify` checks the code in constant time (5 attempts, then `OTP_LOCKED`), re-checks uniqueness, creates the user, assigns `member`, issues tokens and fires `AccountEvent('registered')`, which sends a queued welcome email.
+`POST /auth/register` validates the input and stores an encrypted draft plus an HMAC-hashed code in Redis (`verification:{id}`, 10-minute validity). It then queues `DeliverOtp` on the high-priority `otp` queue: WhatsApp template for phones, Resend (falling back to ZeptoMail) for email. `POST /auth/register/verify` checks the code in constant time (5 attempts, then `OTP_LOCKED`), re-checks uniqueness, creates the user, assigns `member`, issues tokens and fires `AccountEvent('registered')`, which sends a queued welcome email.
 
 ### 4.3 Tokens
 - **Access token:** a Sanctum personal access token that expires after 15 minutes.
@@ -136,7 +136,7 @@ Entitlements (`hymn.audio`, `hymn.solfa`, `offline.downloads`, `archive.editions
 ### 4.5 Notifications
 Domain events (`AccountEvent`, `PaymentSucceeded`, `SubscriptionChanged`) → listeners → queued `UecNotification` subclasses (`notifications` queue, `afterCommit`). Each notice picks its channels:
 
-- **mail** (ZeptoMail HTTP API transport) when an email address exists.
+- **mail** when an email address exists and has not permanently bounced or complained (`email_suppressions`). The `failover` mailer sends through Resend and switches to ZeptoMail when Resend fails. Both are thin HTTP transports (`HttpMailTransport`). Each delivery log row records the provider and its message id. Resend's signed webhook (`POST /webhooks/resend`) later sets `delivery_status` (delivered, bounced, complained…) and suppresses dead addresses. Verifying an email OTP lifts the suppression.
 - **WhatsApp** only when an approved template is configured for that notice type.
 - **FCM** for subscription events, to every registered device; invalid tokens are pruned.
 
@@ -167,7 +167,7 @@ Laravel Horizon was evaluated and **not** adopted. It requires `ext-pcntl`, whic
 | ULID primary keys | Contract IDs are opaque strings; ULIDs sort by time and don't leak counts. |
 | Sanctum + custom rotating refresh tokens | Sanctum has no refresh tokens; the contract requires 15-minute access tokens plus rotated, hashed, family-revocable refresh tokens. Sanctum is configured token-only (`guard => []`). |
 | OTP challenges in Redis, not SQL | Required by the contract; short-lived, encrypted drafts, no orphaned user rows. |
-| Thin HTTP clients instead of vendor SDKs | Paystack, Monnify, ZeptoMail, WhatsApp, FCM v1 and Cloudinary are simple REST APIs. Avoiding SDKs keeps the dependency surface small and gives uniform timeouts, retries and `integration_logs`. `firebase/php-jwt` covers both Google ID-token verification and FCM service-account signing. |
+| Thin HTTP clients instead of vendor SDKs | Paystack, Monnify, Resend, ZeptoMail, WhatsApp, FCM v1 and Cloudinary are simple REST APIs. Avoiding SDKs keeps the dependency surface small and gives uniform timeouts, retries and `integration_logs`. `firebase/php-jwt` covers both Google ID-token verification and FCM service-account signing. |
 | `INSERT … ON CONFLICT DO NOTHING` for webhook de-duplication | Idempotent, and never aborts an enclosing PostgreSQL transaction (unlike catching a unique violation). |
 | Livewire + Alpine + Tailwind + TypeScript (no Filament) | Required by the brief. Chart.js is code-split so pages without charts don't download it. |
 | Fonts self-hosted (`@fontsource/lato`) | No third-party font requests from an internal admin tool. |

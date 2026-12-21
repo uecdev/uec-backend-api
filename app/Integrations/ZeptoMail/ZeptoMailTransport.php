@@ -2,22 +2,17 @@
 
 namespace App\Integrations\ZeptoMail;
 
-use App\Integrations\Concerns\LogsIntegrationCalls;
 use App\Integrations\IntegrationException;
-use Symfony\Component\Mailer\SentMessage;
-use Symfony\Component\Mailer\Transport\AbstractTransport;
+use App\Integrations\Mail\HttpMailTransport;
 use Symfony\Component\Mime\Address;
-use Symfony\Component\Mime\MessageConverter;
+use Symfony\Component\Mime\Email;
 
 /**
  * Laravel mail transport for Zoho ZeptoMail's HTTP API (v1.1/email).
- * Registered as the "zeptomail" mailer, so every Laravel Mailable and mail
- * notification is delivered through ZeptoMail when MAIL_MAILER=zeptomail.
+ * Registered as the "zeptomail" mailer; the "failover" mailer uses it when Resend fails.
  */
-class ZeptoMailTransport extends AbstractTransport
+class ZeptoMailTransport extends HttpMailTransport
 {
-    use LogsIntegrationCalls;
-
     public function __construct(private readonly string $token, private readonly string $host, private readonly ?string $bounceAddress = null)
     {
         parent::__construct();
@@ -28,13 +23,12 @@ class ZeptoMailTransport extends AbstractTransport
         return 'zeptomail';
     }
 
-    protected function doSend(SentMessage $message): void
+    protected function deliver(Email $email): ?string
     {
         if ($this->token === '') {
             throw IntegrationException::notConfigured('zeptomail');
         }
 
-        $email = MessageConverter::toEmail($message->getOriginalMessage());
         $from = $email->getFrom()[0] ?? null;
 
         $payload = array_filter([
@@ -60,19 +54,12 @@ class ZeptoMailTransport extends AbstractTransport
             throw new IntegrationException('zeptomail', (string) ($response->json('error.message') ?? 'Email rejected.'), $response->status());
         }
 
-        if ($id = $response->json('request_id')) {
-            $message->setMessageId((string) $id);
-        }
+        return is_string($id = $response->json('request_id')) ? $id : null;
     }
 
     /** @param list<Address> $addresses */
     private function addresses(array $addresses): array
     {
         return array_map(fn (Address $a) => ['email_address' => array_filter(['address' => $a->getAddress(), 'name' => $a->getName()])], $addresses);
-    }
-
-    public function __toString(): string
-    {
-        return 'zeptomail';
     }
 }

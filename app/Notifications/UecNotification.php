@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Models\EmailSuppression;
 use App\Models\User;
 use App\Notifications\Channels\FcmChannel;
 use App\Notifications\Channels\WhatsAppChannel;
@@ -14,7 +15,8 @@ use Illuminate\Notifications\Notification;
 
 /**
  * Base for transactional notices (backend-handoff H.2). Channel selection:
- *  - mail     when the recipient has an email address (ZeptoMail)
+ *  - mail     when the recipient has an email address that has not bounced or complained
+ *              (Resend, falling back to ZeptoMail)
  *  - whatsapp when the recipient has a phone AND an approved template is configured for this type
  *  - fcm      when the notice defines a push message and the user has registered devices
  */
@@ -35,7 +37,8 @@ abstract class UecNotification extends Notification implements ShouldQueue
     {
         $channels = [];
 
-        if ($this->emailFor($notifiable)) {
+        $email = $this->emailFor($notifiable);
+        if ($email && ! EmailSuppression::isSuppressed($email)) {
             $channels[] = 'mail';
         }
         if ($this->phoneFor($notifiable) && isset(config('services.whatsapp.templates')[$this->type()]) && method_exists($this, 'toWhatsApp')) {

@@ -4,6 +4,7 @@ namespace App\Services\Auth;
 
 use App\Enums\VerificationPurpose;
 use App\Jobs\DeliverOtp;
+use App\Models\EmailSuppression;
 use App\Support\Api\ApiException;
 use App\Support\Email;
 use Illuminate\Support\Facades\Cache;
@@ -132,6 +133,10 @@ class VerificationService
         }
 
         Cache::forget(self::PREFIX.$id); // single use
+
+        if ($record['channel'] === 'email') {
+            EmailSuppression::lift($record['destination']); // the mailbox demonstrably receives our email again
+        }
 
         return [
             'purpose' => $record['purpose'],

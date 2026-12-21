@@ -2,6 +2,7 @@
 
 namespace App\Listeners;
 
+use App\Integrations\Mail\HttpMailTransport;
 use App\Models\NotificationLog;
 use App\Models\User;
 use App\Notifications\Channels\FcmChannel;
@@ -9,9 +10,11 @@ use App\Notifications\Channels\WhatsAppChannel;
 use App\Notifications\UecNotification;
 use App\Support\Email;
 use App\Support\Phone;
+use Illuminate\Mail\SentMessage;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Notifications\Events\NotificationFailed;
 use Illuminate\Notifications\Events\NotificationSent;
+use Symfony\Component\Mime\Message;
 use Throwable;
 
 /**
@@ -49,6 +52,8 @@ class LogNotificationDelivery
             $error = 'No device accepted the push';
         }
 
+        [$messageId, $provider] = $channelName === 'mail' ? $this->mailDetails($response) : [is_string($response) ? $response : null, null];
+
         try {
             NotificationLog::query()->create([
                 'user_id' => $notifiable instanceof User ? $notifiable->id : null,
@@ -56,12 +61,33 @@ class LogNotificationDelivery
                 'type' => $notification instanceof UecNotification ? $notification->type() : class_basename($notification),
                 'destination' => $this->destination($notifiable, $channelName),
                 'status' => $status,
-                'provider_message_id' => is_string($response) ? mb_substr($response, 0, 191) : null,
+                'provider' => $provider,
+                'provider_message_id' => $messageId !== null ? mb_substr($messageId, 0, 191) : null,
                 'error' => $error ? mb_substr($error, 0, 500) : null,
             ]);
         } catch (Throwable) {
             // Delivery logging is best-effort.
         }
+    }
+
+    /**
+     * The provider's message id (matched later by its delivery webhook) and which provider
+     * sent the email: with the failover mailer it is Resend, or ZeptoMail when Resend failed.
+     *
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function mailDetails(mixed $response): array
+    {
+        if (! $response instanceof SentMessage) {
+            return [null, null];
+        }
+
+        $sent = $response->getSymfonySentMessage();
+        $original = $sent->getOriginalMessage();
+        $provider = $original instanceof Message ? $original->getHeaders()->get(HttpMailTransport::PROVIDER_HEADER)?->getBodyAsString() : null;
+
+        // Without an HTTP provider (log/array mailers) the id is only a local Message-ID.
+        return $provider ? [$sent->getMessageId(), $provider] : [null, null];
     }
 
     private function destination(object $notifiable, string $channel): ?string

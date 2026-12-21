@@ -10,7 +10,7 @@
 set -euo pipefail
 
 SURFACE="${1:?usage: rollback.sh <api|admin> [root]}"
-ROOT="${2:-/var/www/uec-${SURFACE}}"
+ROOT="${2:-/var/www/apps/uec/${SURFACE}}"
 
 CURRENT="$(readlink -f "${ROOT}/current")"
 PREVIOUS="$(ls -1dt "${ROOT}"/releases/* | grep -v "^${CURRENT}$" | head -n 1 || true)"
@@ -22,7 +22,7 @@ mv -Tf "${ROOT}/current.tmp" "${ROOT}/current"
 
 cd "${ROOT}/current"
 php artisan optimize
-sudo systemctl reload php8.4-fpm || true
+sudo -n systemctl reload php8.5-fpm || echo "warning: could not reload php8.5-fpm" >&2
 [[ "$SURFACE" == "api" ]] && php artisan queue:restart
 
 echo "Rolled back. Investigate ${CURRENT} before redeploying."

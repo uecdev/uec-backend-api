@@ -57,18 +57,19 @@
             </div>
             <div class="overflow-x-auto">
                 <table class="table">
-                    <thead><tr><th>When</th><th>Channel</th><th>Type</th><th>Recipient</th><th>Status</th></tr></thead>
+                    <thead><tr><th>When</th><th>Channel</th><th>Type</th><th>Recipient</th><th>Status</th><th>Delivery</th></tr></thead>
                     <tbody>
                     @forelse ($logs as $log)
                         <tr wire:key="nl-{{ $log->id }}">
                             <td class="whitespace-nowrap text-muted">{{ \Illuminate\Support\Carbon::parse($log->created_at)->timezone($tz)->format('j M, H:i:s') }}</td>
-                            <td>{{ ['mail' => 'Email', 'whatsapp' => 'WhatsApp', 'fcm' => 'Push'][$log->channel] ?? $log->channel }}</td>
+                            <td>{{ ['mail' => 'Email', 'whatsapp' => 'WhatsApp', 'fcm' => 'Push'][$log->channel] ?? $log->channel }}@if ($log->provider)<span class="block text-xs text-muted">{{ ['resend' => 'Resend', 'zeptomail' => 'ZeptoMail (fallback)'][$log->provider] ?? $log->provider }}</span>@endif</td>
                             <td class="font-mono text-xs">{{ $log->type }}</td>
                             <td class="text-sm">{{ $log->destination ?? '—' }}</td>
                             <td><x-admin.status :value="$log->status" />@if ($log->error)<span class="block max-w-64 truncate text-xs text-red-700" title="{{ $log->error }}">{{ $log->error }}</span>@endif</td>
+                            <td>@if ($log->delivery_status)<x-admin.status :value="$log->delivery_status" /><span class="block text-xs text-muted">{{ \Illuminate\Support\Carbon::parse($log->delivery_updated_at)->timezone($tz)->format('j M, H:i') }}</span>@else<span class="text-muted">—</span>@endif</td>
                         </tr>
                     @empty
-                        <x-admin.empty title="No deliveries logged" icon="list" colspan="5" />
+                        <x-admin.empty title="No deliveries logged" icon="list" colspan="6" />
                     @endforelse
                     </tbody>
                 </table>

@@ -28,7 +28,8 @@ class IntegrationRegistry
         return [
             'paystack' => ['name' => 'Paystack', 'purpose' => 'Subscription payments and webhooks', 'configured' => app(PaystackGateway::class)->isConfigured(), 'env' => ['PAYSTACK_SECRET_KEY']],
             'monnify' => ['name' => 'Monnify', 'purpose' => 'Alternative payment gateway', 'configured' => app(MonnifyGateway::class)->isConfigured(), 'env' => ['MONNIFY_API_KEY', 'MONNIFY_SECRET_KEY', 'MONNIFY_CONTRACT_CODE']],
-            'zeptomail' => ['name' => 'Zoho ZeptoMail', 'purpose' => 'Transactional email (OTP, receipts, notices)', 'configured' => filled(config('services.zeptomail.token')) && config('mail.default') === 'zeptomail', 'env' => ['MAIL_MAILER=zeptomail', 'ZEPTOMAIL_TOKEN']],
+            'resend' => ['name' => 'Resend', 'purpose' => 'Primary transactional email (OTP, receipts, notices) and delivery webhooks', 'configured' => filled(config('services.resend.key')) && $this->mailerInUse('resend'), 'env' => ['MAIL_MAILER=failover', 'RESEND_API_KEY', 'RESEND_WEBHOOK_SECRET']],
+            'zeptomail' => ['name' => 'Zoho ZeptoMail', 'purpose' => 'Fallback email when Resend fails', 'configured' => filled(config('services.zeptomail.token')) && $this->mailerInUse('zeptomail'), 'env' => ['MAIL_MAILER=failover', 'ZEPTOMAIL_TOKEN']],
             'whatsapp' => ['name' => 'WhatsApp Business', 'purpose' => 'Phone OTP delivery and notices', 'configured' => app(WhatsAppClient::class)->isConfigured(), 'env' => ['WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_OTP_TEMPLATE']],
             'firebase' => ['name' => 'Firebase Cloud Messaging', 'purpose' => 'Push notifications', 'configured' => app(FcmClient::class)->isConfigured(), 'env' => ['FIREBASE_PROJECT_ID', 'FIREBASE_CREDENTIALS']],
             'google' => ['name' => 'Google Sign-In', 'purpose' => 'Social login (ID token verification)', 'configured' => app(GoogleIdTokenVerifier::class)->isConfigured(), 'env' => ['GOOGLE_WEB_CLIENT_ID', 'GOOGLE_IOS_CLIENT_ID', 'GOOGLE_ANDROID_CLIENT_ID']],
@@ -68,7 +69,7 @@ class IntegrationRegistry
                 'firebase' => app(FcmClient::class)->ping(),
                 'google' => app(GoogleIdTokenVerifier::class)->keys() !== [],
                 'cloudinary' => app(CloudinaryClient::class)->ping(),
-                'zeptomail' => $this->testMail($email),
+                'resend', 'zeptomail' => $this->testMail($integration, $email),
                 's3' => $this->testStorage(),
                 'redis' => (string) Redis::connection()->ping() !== '',
                 default => false,
@@ -80,13 +81,24 @@ class IntegrationRegistry
         }
     }
 
-    private function testMail(?string $email): bool
+    /** Email providers the app sends through: the default mailer, or the members of the failover mailer. */
+    public function mailerInUse(string $mailer): bool
+    {
+        $default = config('mail.default');
+
+        return $default === $mailer
+            || ($default === 'failover' && in_array($mailer, (array) config('mail.mailers.failover.mailers'), true));
+    }
+
+    /** Sends through that provider only (not the failover chain), so each one is tested on its own. */
+    private function testMail(string $mailer, ?string $email): bool
     {
         if (! $email) {
             return false;
         }
-        Mail::raw('This is a test email from the UEC administration dashboard. ZeptoMail delivery is working.', function ($m) use ($email) {
-            $m->to($email)->subject('UEC ZeptoMail test');
+        $name = $this->all()[$mailer]['name'];
+        Mail::mailer($mailer)->raw("This is a test email from the UEC administration dashboard. {$name} delivery is working.", function ($m) use ($email, $name) {
+            $m->to($email)->subject("UEC {$name} test");
         });
 
         return true;

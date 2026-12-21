@@ -96,4 +96,4 @@
   - Suspected token theft: suspend the member, or use "Sign out everywhere".
   - Gateway outage: cancellations and plan changes are retried automatically (`SyncSubscriptionWithGateway`); stale pending payments can be re-verified from **Payments**.
   - Failed webhooks: reprocess from **Operations → Webhooks**.
-- **Key rotation:** rotate gateway, ZeptoMail, WhatsApp, Cloudinary and AWS keys in `.env`, then run `php artisan optimize` and `queue:restart`. Rotating `APP_KEY` invalidates sessions, encrypted authorization data and pending OTPs; use Laravel's `APP_PREVIOUS_KEYS` for graceful rotation.
+- **Key rotation:** rotate gateway, Resend (API key and webhook signing secret), ZeptoMail, WhatsApp, Cloudinary and AWS keys in `.env`, then run `php artisan optimize` and `queue:restart`. Rotating `APP_KEY` invalidates sessions, encrypted authorization data and pending OTPs; use Laravel's `APP_PREVIOUS_KEYS` for graceful rotation.

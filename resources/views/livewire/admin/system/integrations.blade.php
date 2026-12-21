@@ -4,7 +4,7 @@
 
     <div class="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
         @foreach ($integrations as $key => $i)
-            @php $s = $stats[$key]; $r = $results[$key] ?? null; @endphp
+            @php $s = $stats[$key]; $r = $results[$key] ?? null; $isMail = in_array($key, \App\Livewire\Admin\System\Integrations::MAIL_INTEGRATIONS, true); @endphp
             <article class="card flex flex-col" wire:key="int-{{ $key }}">
                 <div class="flex-1 p-5">
                     <div class="flex items-start justify-between gap-2">
@@ -26,11 +26,11 @@
                     @endif
                 </div>
                 <div class="border-t border-line p-3">
-                    @if ($key === 'zeptomail')
+                    @if ($isMail)
                         <div class="mb-2"><input type="email" wire:model="testEmail" class="input py-2 text-xs" aria-label="Send test email to" placeholder="Send test email to…">@error('testEmail')<p class="error">{{ $message }}</p>@enderror</div>
                     @endif
                     <button type="button" class="btn-secondary w-full" wire:click="test('{{ $key }}')" wire:loading.attr="disabled" wire:target="test('{{ $key }}')" @disabled(! $i['configured'])>
-                        <span wire:loading.remove wire:target="test('{{ $key }}')">{{ $key === 'zeptomail' ? 'Send test email' : 'Test connection' }}</span>
+                        <span wire:loading.remove wire:target="test('{{ $key }}')">{{ $isMail ? 'Send test email' : 'Test connection' }}</span>
                         <span wire:loading wire:target="test('{{ $key }}')">Testing…</span>
                     </button>
                 </div>

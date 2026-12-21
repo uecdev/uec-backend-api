@@ -1,6 +1,6 @@
 # UEC Backend — Agent Guidance
 
-Laravel 13 (PHP 8.4+) API + Livewire 4 admin dashboard for the United Evangelical Church mobile apps. Read `docs/ARCHITECTURE.md` before structural changes.
+Laravel 13 (PHP 8.5+) API + Livewire 4 admin dashboard for the United Evangelical Church mobile apps. Read `docs/ARCHITECTURE.md` before structural changes.
 
 ## Ground rules
 - The API contract is `docs/backend-handoff.md`. The mobile app validates every response with Zod: never change a response shape without updating `docs/api/openapi.yaml` and `docs/FRONTEND_API_INTEGRATION_HANDOFF.md` §0.

@@ -1,6 +1,6 @@
 @php $tz = config('uec.timezone'); @endphp
 <div>
-    <x-admin.page-header title="Operations" description="Health of the platform’s moving parts: database, cache, queue workers, scheduler, storage, background jobs and payment webhooks." />
+    <x-admin.page-header title="Operations" description="Health of the platform’s moving parts: database, cache, queue workers, scheduler, storage, background jobs and webhooks." />
 
     <div class="mb-4 inline-flex rounded-xl border border-line bg-cream p-1" role="tablist">
         <button type="button" role="tab" wire:click="$set('tab', 'health')" @class(['tab', 'tab-active' => $tab === 'health'])>Health</button>
@@ -58,7 +58,7 @@
     @else
         <div class="card">
             <div class="card-header">
-                <div><h2 class="card-title">Payment webhooks</h2><p class="text-xs text-muted">Signature-verified events, de-duplicated by provider event key.</p></div>
+                <div><h2 class="card-title">Webhooks</h2><p class="text-xs text-muted">Signature-verified payment (Paystack, Monnify) and email delivery (Resend) events, de-duplicated by provider event key.</p></div>
                 <select wire:model.live="webhookStatus" class="input w-40" aria-label="Status"><option value="">All statuses</option><option value="received">Received</option><option value="processed">Processed</option><option value="ignored">Ignored</option><option value="failed">Failed</option></select>
             </div>
             <div class="overflow-x-auto">

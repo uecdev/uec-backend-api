@@ -59,7 +59,7 @@ Offline reading is a core requirement: congregations often have poor connectivit
 |---|---|
 | Mobile | Vue 3, TypeScript (strict), Ionic 9, Capacitor 8, Pinia, TanStack Query, Axios, Zod |
 | Backend (yours) | Laravel (REST), PostgreSQL, Redis (cache/queues), S3/Cloudinary storage |
-| Integrations | Paystack, Monnify, ZeptoMail, Firebase (FCM), Google Sign-In, WhatsApp Business, Cloudinary, Amazon S3 |
+| Integrations | Paystack, Monnify, Resend (email, primary), ZeptoMail (email, fallback), Firebase (FCM), Google Sign-In, WhatsApp Business, Cloudinary, Amazon S3 |
 
 ### A.3 Architecture (mobile side, relevant to you)
 - One Axios client (`src/core/api/client.ts`) handles every request:
@@ -278,6 +278,7 @@ Auth column: — = public, 🔒 = bearer token required. The default payload sou
 | W1 | POST | `/webhooks/paystack` | signature | Paystack events |
 | W2 | POST | `/webhooks/monnify` | signature | Monnify events |
 | W3 | GET | `/payments/callback` | — | Browser landing page → redirects to the app |
+| W4 | POST | `/webhooks/resend` | signature | Resend email delivery events (backend only) |
 
 \* Downloads need a token **and** the `offline.downloads` entitlement. If the edition itself is marked free (`is_premium: false`), you may allow it without the entitlement; the app gates downloads behind premium either way. **[CONFIRM]**
 
@@ -518,7 +519,7 @@ user = { "id": "usr_…", "name": "Praise" | null, "phone": "+2348123456789" | n
      - `password`: min 8, letters + digits; check against breached-password lists (`Password::uncompromised()`).
      - Unique phone or email, else `422` with `errors.phone` / `errors.email`.
    - Store the pending registration in Redis (draft + hashed OTP), **not** in the users table, until it is verified.
-   - Phone OTPs go via **WhatsApp** (design: "WhatsApp number only"); fall back to SMS if delivery fails **[CONFIRM]**. Email OTPs go via **ZeptoMail**.
+   - Phone OTPs go via **WhatsApp** (design: "WhatsApp number only"); fall back to SMS if delivery fails **[CONFIRM]**. Email OTPs go via **Resend**, falling back to **ZeptoMail** if Resend fails.
 2. `POST /auth/register/verify`
    - Request: `{ "verification_id", "code", "device_name" }`
    - Response: `201` with the auth result.
