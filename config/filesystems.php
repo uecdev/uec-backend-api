@@ -47,6 +47,17 @@ return [
             'report' => false,
         ],
 
+        // Private media on Cloudinary (delivery type "authenticated"); App\Integrations\Cloudinary\CloudinaryAdapter.
+        'cloudinary' => [
+            'driver' => 'cloudinary',
+            'folder' => env('CLOUDINARY_PRIVATE_FOLDER', 'private'), // under CLOUDINARY_FOLDER
+            // download: links expire after uec.media.signed_url_ttl_minutes (Cloudinary download API).
+            // signed:   signed CDN links: faster, but they never expire.
+            'delivery' => env('CLOUDINARY_PRIVATE_DELIVERY', 'download'),
+            'throw' => true,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

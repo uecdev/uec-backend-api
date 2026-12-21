@@ -2,18 +2,23 @@
 
 namespace App\Providers;
 
+use App\Integrations\Cloudinary\CloudinaryAdapter;
+use App\Integrations\Cloudinary\CloudinaryClient;
 use App\Integrations\Resend\ResendTransport;
 use App\Integrations\ZeptoMail\ZeptoMailTransport;
 use App\Models\User;
 use App\Services\Settings\AppSettings;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use League\Flysystem\Filesystem;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -32,6 +37,19 @@ class AppServiceProvider extends ServiceProvider
 
         // super_admin bypasses every permission check (granular checks still apply to other roles).
         Gate::before(fn (User $user) => $user->hasRole('super_admin') ? true : null);
+
+        // Private media on Cloudinary (UEC_PRIVATE_DISK=cloudinary): see CloudinaryAdapter.
+        Storage::extend('cloudinary', function ($app, array $config) {
+            $adapter = new CloudinaryAdapter(
+                $app->make(CloudinaryClient::class),
+                trim(config('services.cloudinary.folder').'/'.($config['folder'] ?? 'private'), '/'),
+                (string) ($config['delivery'] ?? 'download'),
+            );
+            $disk = new FilesystemAdapter(new Filesystem($adapter, $config), $adapter, $config);
+            $disk->buildTemporaryUrlsUsing(fn (string $path, \DateTimeInterface $expiresAt) => $adapter->temporaryUrl($path, $expiresAt));
+
+            return $disk;
+        });
 
         // Resend is the primary provider, ZeptoMail the fallback (see the "failover" mailer).
         Mail::extend('resend', fn () => new ResendTransport((string) config('services.resend.key')));

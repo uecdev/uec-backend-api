@@ -96,6 +96,8 @@ return [
         'api_secret' => env('CLOUDINARY_API_SECRET'),
         'folder' => env('CLOUDINARY_FOLDER', 'uec'),
         'timeout' => 30,
+        // Uploads and downloads of large private files (hymn audio up to 50 MB).
+        'upload_timeout' => 300,
     ],
 
     'ses' => [

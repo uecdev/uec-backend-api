@@ -64,7 +64,7 @@
 ## 4. Input, output and file handling
 - Phone and email are normalised before validation (E.164 Nigerian mobile regex, RFC email, lower-cased).
 - Rich content uses the app's restricted markup. The app never renders HTML, and the dashboard preview escapes everything (`App\Support\RichText`).
-- Uploads are checked by **content** (`mimetypes`, finfo), not extension. Avatars are re-encoded with GD (EXIF/GPS stripped, polyglots neutralised). Feedback files are stored on the private disk and served to admins only through permission-checked signed URLs, with `nosniff` and a restrictive CSP.
+- Uploads are checked by **content** (`mimetypes`, finfo), not extension. Avatars are re-encoded with GD (EXIF/GPS stripped, polyglots neutralised). Feedback files, hymn audio and solfa scans are stored on the private disk (Cloudinary `authenticated` assets in production) and reached only through links the backend signs after its permission or entitlement check: 15-minute download links by default (admins open feedback files via a permission-checked redirect). Locally stored files are streamed with `nosniff` and a restrictive CSP.
 - Mass assignment: models use `$guarded`, and writes use validated arrays. `preventSilentlyDiscardingAttributes` is on outside production.
 - SQL: Eloquent and bindings throughout. The only raw SQL is static aggregate expressions with no user input.
 

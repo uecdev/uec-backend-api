@@ -11,13 +11,16 @@ use Symfony\Component\HttpFoundation\Response;
 
 class AttachmentController extends Controller
 {
-    /** Redirect to a short-lived signed URL (S3) or stream from the local private disk. */
+    /**
+     * Redirect to a short-lived signed URL (Cloudinary, S3) or stream from the local private disk.
+     * Each attachment remembers its own disk, so files kept from an earlier setup still open.
+     */
     public function feedback(FeedbackAttachment $attachment, MediaUrls $urls): Response
     {
         Gate::authorize('feedback.view');
 
-        if ($attachment->disk === 's3') {
-            return redirect()->away($urls->signedPrivateUrl($attachment->path));
+        if (in_array($attachment->disk, ['cloudinary', 's3'], true)) {
+            return redirect()->away($urls->signedPrivateUrl($attachment->path, $attachment->disk));
         }
 
         return Storage::disk($attachment->disk)->response($attachment->path, $attachment->original_name, [

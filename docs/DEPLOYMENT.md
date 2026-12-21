@@ -6,10 +6,10 @@
 
 | Environment | API | Admin dashboard |
 |---|---|---|
-| Production | `https://uecapi.iterationplus.com` | `https://app.domainname.org` |
+| Production | `https://uecapi.iterationplus.com` | `https://uecapp.iterationplus.com` |
 | Development | `http://localhost:8000` (UEC_SURFACE=all serves both) | same host, `/login` |
 
-Both surfaces run the **same repository** with different `.env` files and share one PostgreSQL database, one Redis and one S3 bucket. The API host also runs the queue workers and the scheduler. They can be one server with two Nginx vhosts, or two servers.
+Both surfaces run the **same repository** with different `.env` files and share one PostgreSQL database, one Redis and one Cloudinary account (all media; `UEC_PRIVATE_DISK=cloudinary` and the same `CLOUDINARY_*` values on both hosts). The API host also runs the queue workers and the scheduler. They can be one server with two Nginx vhosts, or two servers.
 
 ## 2. Server requirements
 - Ubuntu 22.04/24.04 LTS (or equivalent), Nginx, PHP-FPM **8.5+** with extensions: `pdo_pgsql`, `pgsql`, `mbstring`, `intl`, `gd`, `bcmath`, `zip`, `sodium`, `curl`, `openssl`, `fileinfo`, `exif` (+ `redis` optional).
@@ -25,7 +25,7 @@ Both surfaces run the **same repository** with different `.env` files and share 
 | `api` | A / AAAA (or CNAME to the load balancer) | API server IP |
 | `app` | A / AAAA | Admin server IP |
 
-TLS uses Let's Encrypt: `sudo certbot --nginx -d uecapi.iterationplus.com` and `-d app.domainname.org` (auto-renewal via the certbot timer). Behind a load balancer or Cloudflare, terminate TLS there and set `TRUSTED_PROXIES`.
+TLS uses Let's Encrypt: `sudo certbot --nginx -d uecapi.iterationplus.com` and `-d uecapp.iterationplus.com` (auto-renewal via the certbot timer). Behind a load balancer or Cloudflare, terminate TLS there and set `TRUSTED_PROXIES`.
 
 Mail DNS: verify the sending domain in **both** Resend and ZeptoMail and add the SPF, DKIM (and Resend's bounce MX) records each shows, plus one DMARC record. Fallback emails only land if ZeptoMail is verified too.
 
@@ -35,11 +35,11 @@ Start from `.env.example`. The table lists the values that **must differ** per s
 | Variable | API (`api.`) | Admin (`app.`) |
 |---|---|---|
 | `UEC_SURFACE` | `api` | `admin` |
-| `APP_URL` | `https://uecapi.iterationplus.com` | `https://app.domainname.org` |
+| `APP_URL` | `https://uecapi.iterationplus.com` | `https://uecapp.iterationplus.com` |
 | `UEC_API_URL` | `https://uecapi.iterationplus.com` | `https://uecapi.iterationplus.com` |
-| `UEC_ADMIN_URL` | `https://app.domainname.org` | `https://app.domainname.org` |
-| `SESSION_DOMAIN` | (unused) | `app.domainname.org` |
-| `UEC_CORS_ALLOWED_ORIGINS` | `https://app.domainname.org` (+ any approved web clients) | (unused) |
+| `UEC_ADMIN_URL` | `https://uecapp.iterationplus.com` | `https://uecapp.iterationplus.com` |
+| `SESSION_DOMAIN` | (unused) | `uecapp.iterationplus.com` |
+| `UEC_CORS_ALLOWED_ORIGINS` | `https://uecapp.iterationplus.com` (+ any approved web clients) | (unused) |
 
 **Mandatory for production:** `APP_ENV=production`, `APP_DEBUG=false` (`deploy.sh` refuses otherwise), `APP_KEY` identical on both, `LOG_LEVEL=warning`, `SESSION_SECURE_COOKIE=true`, `CACHE_STORE=redis`, `QUEUE_CONNECTION=redis`, `SESSION_DRIVER=redis`, `MAIL_MAILER=failover` (Resend, then ZeptoMail) with `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` and `ZEPTOMAIL_TOKEN` set on the **API** host (it sends the queued email and receives the webhook). Push needs `FIREBASE_PROJECT_ID` plus the service-account key at `shared/storage/credentials/firebase.json` (`chmod 640`, owner `deploy`, group `www-data`; `FIREBASE_CREDENTIALS` left empty) or `FIREBASE_CREDENTIALS_BASE64`, on the **API** host and on the **admin** host (for the *Send test push* button); the queue workers on the API host do the sending.
 
@@ -77,7 +77,7 @@ cd /var/www/apps/uec/api/current && php artisan uec:admin:create --email=you@uec
 
 # Web server, workers, scheduler
 sudo cp deploy/nginx/uecapi.iterationplus.com.conf /etc/nginx/sites-available/ && sudo ln -s ../sites-available/uecapi.iterationplus.com.conf /etc/nginx/sites-enabled/
-sudo cp deploy/nginx/app.domainname.org.conf /etc/nginx/sites-available/ && sudo ln -s ../sites-available/app.domainname.org.conf /etc/nginx/sites-enabled/
+sudo cp deploy/nginx/uecapp.iterationplus.com.conf /etc/nginx/sites-available/ && sudo ln -s ../sites-available/uecapp.iterationplus.com.conf /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 sudo cp deploy/supervisor/uec-workers.conf /etc/supervisor/conf.d/ && sudo supervisorctl reread && sudo supervisorctl update
 sudo cp deploy/cron/uec-scheduler /etc/cron.d/uec-scheduler
@@ -127,7 +127,7 @@ Application secrets stay in each host's `shared/.env` and are never stored in Gi
 | Asset | Method | Frequency / retention |
 |---|---|---|
 | PostgreSQL | Managed automated backups with point-in-time recovery (or `pg_dump -Fc` to S3 via cron) + a snapshot before each production deploy | daily, 30 days; PITR 7 days |
-| S3 private bucket | Versioning + cross-region replication (optional) | continuous |
+| Cloudinary media | Cloudinary keeps the assets; enable *Backup* (Settings → Upload) on paid plans for versioned copies | continuous |
 | Redis | AOF persistence. Contents are reconstructible (cache) or short-lived (OTP, queue), so it isn't a backup target. | — |
 | `shared/.env` | Secrets manager / encrypted vault copy | on change |
 

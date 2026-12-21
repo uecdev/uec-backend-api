@@ -17,7 +17,7 @@ Every integration:
 | WhatsApp Business (Cloud API) | Implemented; **awaiting WABA, phone number ID, token, approved templates** | Automated test of the authentication-template payload |
 | Firebase Cloud Messaging v1 | Implemented; **awaiting service account + project** | Automated tests (OAuth JWT grant, per-token send, invalid-token pruning, campaign counts) |
 | Google Sign-In | Implemented; **awaiting OAuth client IDs** | Automated tests with locally generated RSA keys and a faked JWKS endpoint |
-| Cloudinary | Implemented; **awaiting cloud name + key/secret** | Automated test of the upload signature and delivery URL |
+| Cloudinary | Implemented: avatars + private media (`cloudinary` disk); **awaiting cloud name + key/secret** | Automated tests of upload signatures, authenticated uploads per resource type, expiring download links, signed CDN links, deletes, admin attachment links and the migration command |
 | Amazon S3 | Implemented via Laravel's S3 disk; **awaiting bucket + IAM keys** | Disk abstraction tested with fakes; live test on the Integrations page |
 | Redis | Configured and **verified locally** (cache, queue, OTP pipeline) | End-to-end registration through the Redis queue |
 
@@ -84,11 +84,22 @@ Every integration:
 3. Give the mobile team the client IDs and the reversed iOS client ID URL scheme.
 
 ## Cloudinary
-1. Cloudinary console → API Keys: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`; optional `CLOUDINARY_FOLDER`.
-2. Avatars are uploaded with a signed request and an incoming transformation `c_fill,g_auto,w_512,h_512` (stored already cropped, without original metadata), and delivered with `f_auto,q_auto`.
-3. Without Cloudinary, avatars are re-encoded locally and stored on the public disk (graceful fallback; HEIC then needs Cloudinary).
+Cloudinary holds **all media**: avatars (public) and, with `UEC_PRIVATE_DISK=cloudinary`, the private files: hymn audio, solfa scans and feedback attachments.
 
-## Amazon S3
+1. Cloudinary console → Settings → API Keys: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`; optional `CLOUDINARY_FOLDER` (default `uec`). Set the **same values on the API and admin hosts** (the dashboard uploads, the API serves links).
+2. **Avatars** are uploaded with a signed request and an incoming transformation `c_fill,g_auto,w_512,h_512` (stored already cropped, without original metadata) to `uec/avatars`, and delivered with `f_auto,q_auto`. If Cloudinary cannot be reached, a JPEG/PNG avatar falls back to the server's public disk (HEIC needs Cloudinary).
+3. **Private media** (`app/Integrations/Cloudinary/CloudinaryAdapter.php`, the `cloudinary` disk):
+   - Stored under `uec/private/…` as delivery type **authenticated**: no URL works without a signature from the backend.
+   - Resource type by extension: audio (`mp3`, `m4a`, `aac`, `ogg`, …) → `video` (Cloudinary stores audio as video); images → `image`; PDFs and everything else → `raw`. The disk path `hymns/audio/12-vocal-x1.mp3` becomes the asset `uec/private/hymns/audio/12-vocal-x1` (`video`, format `mp3`).
+   - Links, `CLOUDINARY_PRIVATE_DELIVERY`:
+     - `download` (default): Cloudinary's download API with `expires_at`; links stop working after `uec.media.signed_url_ttl_minutes` (15). Served from `api.cloudinary.com`, not the CDN. **Check audio seeking on a real iPhone and Android** before launch.
+     - `signed`: signed CDN links (`res.cloudinary.com/…/authenticated/s--…--/…`): fast and seekable, but they **never expire**: a shared link keeps working until the file is replaced. Expiring CDN links need Cloudinary's token-based access (premium plans).
+   - Replacing or deleting a file deletes the asset and invalidates CDN copies.
+   - Free-plan size limits: 10 MB per image or raw file, 100 MB per video/audio file. The app's own limits are 5 MB per feedback file and 50 MB per audio track.
+4. **Moving existing files:** `php artisan uec:media:to-cloudinary --from=local` (or `--from=s3`) copies every hymn audio file, solfa scan and feedback attachment to Cloudinary under the same paths. Run it with `--dry-run` first. Originals are not deleted; feedback attachments are re-pointed to Cloudinary, hymn rows need no change.
+5. **Test:** Integrations → Cloudinary → Test connection (credentials), then Operations → Health: "Private storage (cloudinary)" uploads, reads back and deletes a small file. Then play a hymn track in the dashboard's hymn editor.
+
+## Amazon S3 (alternative to Cloudinary for private media)
 1. Create a **private** bucket (block all public access), versioning on, default encryption (SSE-S3), and a lifecycle rule that expires `healthchecks/` after 1 day.
 2. Create an IAM user or role limited to that bucket: `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:ListBucket`.
 3. Set `UEC_PRIVATE_DISK=s3` and the `AWS_*` variables. Hymn audio, solfa scans and feedback attachments then live in S3 and are served through ~15-minute signed URLs.

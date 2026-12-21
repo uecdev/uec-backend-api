@@ -33,8 +33,8 @@ The same codebase is deployed twice. The `UEC_SURFACE` environment variable (`ap
 │  └───────────────┬───────────────────────────┬──────────────────────┬──────────────┘              │
 └──────────────────┼───────────────────────────┼──────────────────────┼─────────────────────────────┘
                    ▼                           ▼                      ▼
-             PostgreSQL 15+              Redis 7 (cache,         S3 (private media)
-             (single shared DB)          queues, sessions,       Cloudinary (images)
+             PostgreSQL 15+              Redis 7 (cache,         Cloudinary (all media:
+             (single shared DB)          queues, sessions,       avatars + private files)
                                          OTP challenges)
                    ▲
      queue workers (Supervisor) + scheduler (cron) run on the API host
