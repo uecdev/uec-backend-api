@@ -50,7 +50,7 @@ PY
 ```
 Both lists are empty for this release.
 
-To verify against the mobile app's executable contract (its Zod schemas), run the app with `VITE_API_MODE=live VITE_API_BASE_URL=https://api-staging.<domain>/api/v1` (`npm run dev:live` in `uec-mobile-app`) and watch the console for `API contract mismatch`. **This has not been done yet**: the mobile repository was not available in this environment.
+To verify against the mobile app's executable contract (its Zod schemas), run the app with `VITE_API_MODE=live VITE_API_BASE_URL=http://<your-machine>:8000/api/v1` (`npm run dev:live` in `uec-mobile-app`) and watch the console for `API contract mismatch`. **This has not been done yet**: the mobile repository was not available in this environment.
 
 ## 5. Post-deploy smoke checks
 ```bash

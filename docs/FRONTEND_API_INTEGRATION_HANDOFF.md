@@ -38,8 +38,7 @@ Everything below describes **implemented, tested** behaviour (103 automated test
 | Environment | `VITE_API_BASE_URL` |
 |---|---|
 | Development | `http://<your-machine>:8000/api/v1` (`php artisan serve`, `UEC_SURFACE=all`) |
-| Staging | `https://api-staging.domainname.org/api/v1` |
-| Production | `https://api.domainname.org/api/v1` |
+| Production | `https://uecapi.iterationplus.com/api/v1` |
 
 Run the app with `VITE_API_MODE=live` (`npm run dev:live`). HTTPS is required outside development.
 

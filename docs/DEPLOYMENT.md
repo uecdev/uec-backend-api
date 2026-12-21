@@ -6,7 +6,7 @@
 
 | Environment | API | Admin dashboard |
 |---|---|---|
-| Production | `https://api.domainname.org` | `https://app.domainname.org` |
+| Production | `https://uecapi.iterationplus.com` | `https://app.domainname.org` |
 | Development | `http://localhost:8000` (UEC_SURFACE=all serves both) | same host, `/login` |
 
 Both surfaces run the **same repository** with different `.env` files and share one PostgreSQL database, one Redis and one S3 bucket. The API host also runs the queue workers and the scheduler. They can be one server with two Nginx vhosts, or two servers.
@@ -25,7 +25,7 @@ Both surfaces run the **same repository** with different `.env` files and share 
 | `api` | A / AAAA (or CNAME to the load balancer) | API server IP |
 | `app` | A / AAAA | Admin server IP |
 
-TLS uses Let's Encrypt: `sudo certbot --nginx -d api.domainname.org` and `-d app.domainname.org` (auto-renewal via the certbot timer). Behind a load balancer or Cloudflare, terminate TLS there and set `TRUSTED_PROXIES`.
+TLS uses Let's Encrypt: `sudo certbot --nginx -d uecapi.iterationplus.com` and `-d app.domainname.org` (auto-renewal via the certbot timer). Behind a load balancer or Cloudflare, terminate TLS there and set `TRUSTED_PROXIES`.
 
 Mail DNS: verify the sending domain in **both** Resend and ZeptoMail and add the SPF, DKIM (and Resend's bounce MX) records each shows, plus one DMARC record. Fallback emails only land if ZeptoMail is verified too.
 
@@ -35,8 +35,8 @@ Start from `.env.example`. The table lists the values that **must differ** per s
 | Variable | API (`api.`) | Admin (`app.`) |
 |---|---|---|
 | `UEC_SURFACE` | `api` | `admin` |
-| `APP_URL` | `https://api.domainname.org` | `https://app.domainname.org` |
-| `UEC_API_URL` | `https://api.domainname.org` | `https://api.domainname.org` |
+| `APP_URL` | `https://uecapi.iterationplus.com` | `https://app.domainname.org` |
+| `UEC_API_URL` | `https://uecapi.iterationplus.com` | `https://uecapi.iterationplus.com` |
 | `UEC_ADMIN_URL` | `https://app.domainname.org` | `https://app.domainname.org` |
 | `SESSION_DOMAIN` | (unused) | `app.domainname.org` |
 | `UEC_CORS_ALLOWED_ORIGINS` | `https://app.domainname.org` (+ any approved web clients) | (unused) |
@@ -76,7 +76,7 @@ bash deploy/deploy.sh admin main
 cd /var/www/apps/uec/api/current && php artisan uec:admin:create --email=you@uec.org.ng --name="Your Name"
 
 # Web server, workers, scheduler
-sudo cp deploy/nginx/api.domainname.org.conf /etc/nginx/sites-available/ && sudo ln -s ../sites-available/api.domainname.org.conf /etc/nginx/sites-enabled/
+sudo cp deploy/nginx/uecapi.iterationplus.com.conf /etc/nginx/sites-available/ && sudo ln -s ../sites-available/uecapi.iterationplus.com.conf /etc/nginx/sites-enabled/
 sudo cp deploy/nginx/app.domainname.org.conf /etc/nginx/sites-available/ && sudo ln -s ../sites-available/app.domainname.org.conf /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 sudo cp deploy/supervisor/uec-workers.conf /etc/supervisor/conf.d/ && sudo supervisorctl reread && sudo supervisorctl update
@@ -117,7 +117,7 @@ Application secrets stay in each host's `shared/.env` and are never stored in Gi
 5. On the API surface: `migrate --force` and the idempotent seeders.
 6. `php artisan optimize` (config, routes, views, events).
 7. Atomic symlink switch, then FPM reload and `queue:restart`.
-8. `/up` health check. On failure it switches back to the previous release, deletes the failed one and exits non-zero (migrations stay applied — they are additive). On success it prunes to 5 releases.
+8. `/up` health check through **this server's** nginx: the `APP_URL` host is pinned to 127.0.0.1 (no public DNS needed, certificate not verified), 5 attempts. nginx's `server_name` must equal the `APP_URL` host; set `UEC_HEALTH_URL` in `shared/.env` to check a different URL. On failure it switches back to the previous release, deletes the failed one and exits non-zero (migrations stay applied — they are additive); on a first release there is nothing to switch back to, so it stays in place. On success it prunes to 5 releases.
 
 ## 8. Rollback
 - **Code:** `bash deploy/rollback.sh api` (or `admin`), or run the Deploy workflow with `action: rollback`. This switches `current` to the previous release and re-caches.

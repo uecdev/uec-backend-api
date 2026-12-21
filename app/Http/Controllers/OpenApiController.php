@@ -11,7 +11,7 @@ class OpenApiController extends Controller
     public function spec(): Response
     {
         $yaml = (string) file_get_contents(base_path('docs/api/openapi.yaml'));
-        $yaml = str_replace('https://api.domainname.org/api/v1', rtrim((string) config('uec.urls.api'), '/').'/api/v1', $yaml);
+        $yaml = str_replace('https://uecapi.iterationplus.com/api/v1', rtrim((string) config('uec.urls.api'), '/').'/api/v1', $yaml);
 
         return response($yaml, 200, ['Content-Type' => 'application/yaml; charset=UTF-8', 'Cache-Control' => 'public, max-age=300']);
     }

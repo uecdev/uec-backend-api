@@ -66,7 +66,12 @@ log "Caching config, routes, views and events"
 php artisan storage:link >/dev/null 2>&1 || true
 php artisan optimize
 
-PREVIOUS="$(readlink -f "${ROOT}/current" 2>/dev/null || true)"
+# Only a real, existing release counts as "previous" (none on the first deploy).
+PREVIOUS=""
+if [[ -L "${ROOT}/current" ]]; then
+  PREVIOUS="$(readlink -e "${ROOT}/current" 2>/dev/null || true)"
+  [[ "${PREVIOUS}" == "${ROOT}/releases/"* ]] || PREVIOUS=""
+fi
 
 switch_to() {
   ln -sfn "$1" "${ROOT}/current.tmp"
@@ -81,15 +86,38 @@ switch_to() {
 log "Switching current -> ${RELEASE}"
 switch_to "${RELEASE}"
 
-log "Health check"
-sleep 2
-if ! curl -fsS --max-time 10 "$(grep '^APP_URL=' "${ROOT}/shared/.env" | cut -d= -f2-)/up" >/dev/null; then
-  if [[ -n "${PREVIOUS}" && -d "${PREVIOUS}" ]]; then
+# Checks this server's nginx → PHP-FPM → app, not public DNS: the APP_URL host is pinned to
+# 127.0.0.1 and the certificate is not verified (it may not be issued yet). Override the URL
+# with UEC_HEALTH_URL in shared/.env if needed.
+env_value() { grep -E "^$1=" "${ROOT}/shared/.env" | tail -n1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/; s/^'"'"'(.*)'"'"'$/\1/'; }
+HEALTH_URL="$(env_value UEC_HEALTH_URL)"
+if [[ -z "${HEALTH_URL}" ]]; then
+  APP_URL="$(env_value APP_URL)"
+  HEALTH_URL="${APP_URL%/}/up"
+fi
+HEALTH_HOST="$(printf '%s' "${HEALTH_URL}" | sed -E 's#^[a-z]+://([^/:]+).*#\1#')"
+
+log "Health check (${HEALTH_URL} via 127.0.0.1)"
+healthy=false
+for attempt in 1 2 3 4 5; do
+  sleep 2
+  if curl -fsS -k -L --max-time 10 \
+      --resolve "${HEALTH_HOST}:443:127.0.0.1" --resolve "${HEALTH_HOST}:80:127.0.0.1" \
+      "${HEALTH_URL}" >/dev/null; then
+    healthy=true
+    break
+  fi
+  echo "  attempt ${attempt} failed" >&2
+done
+
+if [[ "${healthy}" != true ]]; then
+  if [[ -n "${PREVIOUS}" ]]; then
     echo "health check failed — switching back to $(basename "${PREVIOUS}")" >&2
     switch_to "${PREVIOUS}"
     rm -rf "${RELEASE}"
   else
-    echo "health check failed and there is no previous release to switch back to" >&2
+    echo "health check failed on the first release; leaving it in place (nothing to switch back to)." >&2
+    echo "Check nginx (server_name must be ${HEALTH_HOST}) and ${ROOT}/shared/storage/logs." >&2
   fi
   exit 1
 fi

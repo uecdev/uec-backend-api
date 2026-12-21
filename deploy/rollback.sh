@@ -12,8 +12,14 @@ set -euo pipefail
 SURFACE="${1:?usage: rollback.sh <api|admin> [root]}"
 ROOT="${2:-/var/www/apps/uec/${SURFACE}}"
 
-CURRENT="$(readlink -f "${ROOT}/current")"
-PREVIOUS="$(ls -1dt "${ROOT}"/releases/* | grep -v "^${CURRENT}$" | head -n 1 || true)"
+# Release names are UTC timestamps, so name order is deploy order.
+CURRENT="$(readlink -e "${ROOT}/current" 2>/dev/null || true)"
+RELEASES="$(find "${ROOT}/releases" -mindepth 1 -maxdepth 1 -type d | sort)"
+if [[ -n "${CURRENT}" ]]; then
+  PREVIOUS="$(printf '%s\n' "${RELEASES}" | awk -v c="${CURRENT}" '$0 < c' | tail -n 1)"
+else
+  PREVIOUS="$(printf '%s\n' "${RELEASES}" | tail -n 1)"   # current is broken: use the newest release
+fi
 [[ -n "${PREVIOUS}" ]] || { echo "no previous release to roll back to" >&2; exit 1; }
 
 echo "Rolling ${SURFACE} back: $(basename "${CURRENT}") -> $(basename "${PREVIOUS}")"

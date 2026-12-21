@@ -17,10 +17,8 @@ info:
   contact:
     name: UEC backend team
 servers:
-  - url: https://api.domainname.org/api/v1
+  - url: https://uecapi.iterationplus.com/api/v1
     description: Production
-  - url: https://api-staging.domainname.org/api/v1
-    description: Staging
   - url: http://localhost:8000/api/v1
     description: Local development
 tags:
