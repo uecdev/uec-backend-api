@@ -52,23 +52,43 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
+      - name: Check deploy settings
+        # Hosts, user and repo may be secrets or plain variables (Settings → Environments → production).
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS || vars.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER || vars.DEPLOY_USER }}
+          API_HOST: ${{ secrets.API_HOST || vars.API_HOST }}
+          ADMIN_HOST: ${{ secrets.ADMIN_HOST || vars.ADMIN_HOST }}
+        run: |
+          host_name=$([ "${{ matrix.surface }}" = api ] && echo API_HOST || echo ADMIN_HOST)
+          missing=""
+          for name in DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS DEPLOY_USER "$host_name"; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing in the 'production' environment (or repository) secrets/variables:$missing"
+            exit 1
+          fi
       - name: Configure SSH
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS || vars.DEPLOY_KNOWN_HOSTS }}
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          echo "$SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
-          echo "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
       - name: Run on server
         env:
-          HOST: ${{ matrix.surface == 'api' && secrets.API_HOST || secrets.ADMIN_HOST }}
-          USER: ${{ secrets.DEPLOY_USER }}
+          HOST: ${{ matrix.surface == 'api' && (secrets.API_HOST || vars.API_HOST) || (secrets.ADMIN_HOST || vars.ADMIN_HOST) }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER || vars.DEPLOY_USER }}
+          DEPLOY_REPO: ${{ secrets.DEPLOY_REPO || vars.DEPLOY_REPO }}
           REF: ${{ github.sha }}   # the exact commit that passed CI
           ACTION: ${{ github.event_name == 'workflow_dispatch' && inputs.action || 'deploy' }}
         run: |
+          SSH="ssh -o BatchMode=yes -o ConnectTimeout=20"
           if [ "$ACTION" = "rollback" ]; then
-            ssh "$USER@$HOST" "bash /var/www/apps/uec/${{ matrix.surface }}/current/deploy/rollback.sh ${{ matrix.surface }}"
+            $SSH "$DEPLOY_USER@$HOST" "bash /var/www/apps/uec/${{ matrix.surface }}/current/deploy/rollback.sh ${{ matrix.surface }}"
           else
-            ssh "$USER@$HOST" "UEC_REPO='${{ secrets.DEPLOY_REPO }}' bash -s" < deploy/deploy.sh -- "${{ matrix.surface }}" "$REF"
+            $SSH "$DEPLOY_USER@$HOST" "UEC_REPO='$DEPLOY_REPO' bash -s" < deploy/deploy.sh -- "${{ matrix.surface }}" "$REF"
           fi

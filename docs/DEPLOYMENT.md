@@ -97,7 +97,17 @@ PHP-FPM: `upload_max_filesize = 60M`, `post_max_size = 64M`, `memory_limit = 256
 | `ci.yml` | PRs, and as the reusable test gate of `deploy.yml` | Composer install → Pint `--test` → secret scan → PHPUnit on PostgreSQL 17 + Redis 7 services; `npm ci` → `tsc --noEmit` → `vite build` |
 | `deploy.yml` | push to `main` → **production**; manual dispatch (surface, deploy/rollback) | Runs CI first, then SSHes to each host and runs `deploy/deploy.sh` with the exact commit SHA for **api** then **admin** (one at a time, API first because it owns migrations; a failed API release stops the admin one). There is no staging environment: test locally before pushing to `main`. Adding required reviewers to the `production` GitHub environment makes every push wait for approval. |
 
-Secrets of the `production` GitHub environment: `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, `DEPLOY_USER`, `API_HOST`, `ADMIN_HOST`, `DEPLOY_REPO`. Application secrets stay in each host's `shared/.env` and are never stored in GitHub.
+GitHub settings (Settings → Environments → **production**, or repository-level). The names must match exactly; the deploy job stops with a "Missing …" error naming any that are empty.
+
+| Name | Kind | Value |
+|---|---|---|
+| `DEPLOY_SSH_KEY` | secret | Private key (whole file, including the `BEGIN`/`END` lines) whose public half is in the deploy user's `~/.ssh/authorized_keys` |
+| `DEPLOY_KNOWN_HOSTS` | secret or variable | Output of `ssh-keyscan -H <api host> <admin host>` |
+| `DEPLOY_USER` | secret or variable | `deploy` |
+| `API_HOST` / `ADMIN_HOST` | secret or variable | Server IP or hostname for each surface (the same value if both run on one VPS) |
+| `DEPLOY_REPO` | optional | Clone URL the server uses; defaults to `git@github.com:uecdev/uec-backend-api.git` |
+
+Application secrets stay in each host's `shared/.env` and are never stored in GitHub.
 
 `deploy/deploy.sh` (zero downtime):
 1. Validates `shared/.env` (surface matches, `APP_DEBUG=false`).
