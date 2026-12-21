@@ -23,6 +23,9 @@ abstract class TestCase extends BaseTestCase
 
         // Every external call must be explicitly faked in the test that makes it.
         Http::preventStrayRequests();
+
+        // Rendered pages must not depend on a local `npm run build` (public/build is gitignored, absent in CI).
+        $this->withoutVite();
     }
 
     /**
