@@ -11,6 +11,7 @@ use App\Models\Hymn;
 use App\Models\HymnCategory;
 use App\Models\Page;
 use App\Models\Program;
+use App\Models\SampleRecord;
 use App\Models\SsLesson;
 use App\Models\SsManual;
 use App\Models\SsPlanWeek;
@@ -30,8 +31,11 @@ use Illuminate\Support\Str;
  *   php artisan db:seed --class=SampleContentSeeder
  *
  * Dated content uses the current year (content timezone). Rows that already exist are
- * left alone, so running it again is safe and never overwrites real content.
- * It refuses to run in production.
+ * left alone, so running it again is safe and never overwrites real content. Every row
+ * it creates is recorded in sample_records, so `uec:sample:remove` can delete exactly those.
+ *
+ * Through db:seed it refuses to run in production. `uec:sample:seed --allow-production`
+ * runs it there in content-only mode: no sample member and no placeholder pages.
  */
 class SampleContentSeeder extends Seeder
 {
@@ -39,28 +43,37 @@ class SampleContentSeeder extends Seeder
 
     public const MEMBER_PASSWORD = 'Password123';
 
+    /** Set by uec:sample:seed --allow-production. */
+    public bool $allowProduction = false;
+
+    /** The sample member and the placeholder about/anthem/terms/privacy pages. Never in production. */
+    public bool $withDemoExtras = true;
+
     private int $year;
 
     public function run(): void
     {
-        if (app()->isProduction()) {
-            $this->command?->error('Sample content is for local and demo environments only; nothing was seeded.');
+        if (app()->isProduction() && ! $this->allowProduction) {
+            $this->command?->error('Sample content is for local and demo environments only; nothing was seeded. Use `php artisan uec:sample:seed --allow-production` for content without the sample account.');
 
             return;
         }
+        $extras = $this->withDemoExtras && ! app()->isProduction();
 
         $this->year = (int) now(config('uec.timezone'))->year;
 
         $this->call([RolesAndPermissionsSeeder::class, ReferenceDataSeeder::class]);
 
-        DB::transaction(function () {
+        DB::transaction(function () use ($extras) {
             $this->hymns();
             $this->devotionals();
             $this->sundaySchool();
             $this->events();
             $this->branches();
-            $this->pages();
-            $this->member();
+            $this->pages($extras);
+            if ($extras) {
+                $this->member();
+            }
         });
 
         $cache = app(ContentCache::class);
@@ -68,10 +81,9 @@ class SampleContentSeeder extends Seeder
         $cache->rebuildDevotionalBundle($this->year);
         $cache->rebuildManualBundle($this->year);
 
-        $this->command?->info(sprintf(
-            'Sample content ready for %d. Sample member: %s / %s',
-            $this->year, self::MEMBER_EMAIL, self::MEMBER_PASSWORD,
-        ));
+        $this->command?->info($extras
+            ? sprintf('Sample content ready for %d. Sample member: %s / %s', $this->year, self::MEMBER_EMAIL, self::MEMBER_PASSWORD)
+            : sprintf('Sample content ready for %d (content only: no sample account or placeholder pages).', $this->year));
     }
 
     private function hymns(): void
@@ -96,6 +108,7 @@ class SampleContentSeeder extends Seeder
             if (! $hymn->wasRecentlyCreated) {
                 continue;
             }
+            SampleRecord::track('hymn', [$hymn->id]);
 
             $hymn->categories()->sync($categories->only($h['categories'])->values()->all());
 
@@ -117,39 +130,50 @@ class SampleContentSeeder extends Seeder
 
     private function devotionals(): void
     {
-        DevotionalEdition::query()->firstOrCreate(['year' => $this->year], [
+        $edition = DevotionalEdition::query()->firstOrCreate(['year' => $this->year], [
             'title' => "Daily Delight {$this->year}",
             'theme' => 'Keys to Good Success',
             'is_premium' => false,
             'published_at' => now()->subDay(),
         ]);
+        if ($edition->wasRecentlyCreated) {
+            SampleRecord::track('devotional_edition', [$edition->year]);
+        }
 
         $readings = $this->data('devotionals');
         $taken = DevotionalEntry::query()->whereYear('date', $this->year)->pluck('date')
             ->map(fn ($d) => $d->toDateString())->flip();
 
+        $created = [];
         foreach ($this->daysOfYear() as $i => $day) {
             $date = $day->toDateString();
             if ($taken->has($date)) {
                 continue;
             }
-            DevotionalEntry::query()->create(['edition_year' => $this->year, 'date' => $date] + $readings[$i % count($readings)]);
+            $created[] = DevotionalEntry::query()->create(['edition_year' => $this->year, 'date' => $date] + $readings[$i % count($readings)])->id;
         }
+        SampleRecord::track('devotional_entry', $created);
     }
 
     private function sundaySchool(): void
     {
-        SsManual::query()->firstOrCreate(['year' => $this->year], [
+        $manual = SsManual::query()->firstOrCreate(['year' => $this->year], [
             'title' => "Sunday School Manual {$this->year}",
             'theme' => 'Exceeding Great Joy',
             'is_premium' => false,
             'published_at' => now()->subDay(),
         ]);
+        if ($manual->wasRecentlyCreated) {
+            SampleRecord::track('ss_manual', [$manual->year]);
+        }
 
         $lessonIds = [];
-        foreach ($this->data('lessons') as $number => $lesson) {
-            $lessonIds[$number] = SsLesson::query()
-                ->firstOrCreate(['manual_year' => $this->year, 'number' => $number], $lesson)->id;
+        foreach ($this->data('lessons') as $number => $data) {
+            $lesson = SsLesson::query()->firstOrCreate(['manual_year' => $this->year, 'number' => $number], $data);
+            $lessonIds[$number] = $lesson->id;
+            if ($lesson->wasRecentlyCreated) {
+                SampleRecord::track('ss_lesson', [$lesson->id]);
+            }
         }
 
         $plan = $this->data('plan');
@@ -157,11 +181,14 @@ class SampleContentSeeder extends Seeder
             $description = $plan[min($i, count($plan) - 1)];
             $lesson = preg_match('/^Lesson (\d+):/', $description, $m) ? ($lessonIds[(int) $m[1]] ?? null) : null;
 
-            SsPlanWeek::query()->firstOrCreate(['manual_year' => $this->year, 'date' => $sunday->toDateString()], [
+            $week = SsPlanWeek::query()->firstOrCreate(['manual_year' => $this->year, 'date' => $sunday->toDateString()], [
                 'week' => intdiv($sunday->day - 1, 7) + 1,
                 'lesson_id' => $lesson,
                 'description' => $description,
             ]);
+            if ($week->wasRecentlyCreated) {
+                SampleRecord::track('ss_plan_week', [$week->id]);
+            }
         }
     }
 
@@ -207,7 +234,7 @@ class SampleContentSeeder extends Seeder
         ];
 
         foreach ($events as [$title, $start, $end, $time, $category, $location, $description]) {
-            Event::query()->firstOrCreate(['title' => $title, 'start_date' => $start->toDateString()], [
+            $event = Event::query()->firstOrCreate(['title' => $title, 'start_date' => $start->toDateString()], [
                 'end_date' => $end?->toDateString(),
                 'start_time' => $time,
                 'category' => $category,
@@ -215,6 +242,9 @@ class SampleContentSeeder extends Seeder
                 'description' => $description,
                 'published_at' => now()->subDay(),
             ]);
+            if ($event->wasRecentlyCreated) {
+                SampleRecord::track('event', [$event->id]);
+            }
         }
     }
 
@@ -232,15 +262,19 @@ class SampleContentSeeder extends Seeder
         ];
 
         foreach ($branches as [$name, $address, $city, $state]) {
-            Branch::query()->firstOrCreate(['name' => $name, 'address' => $address], [
+            $branch = Branch::query()->firstOrCreate(['name' => $name, 'address' => $address], [
                 'city' => $city,
                 'state' => $state,
                 'is_active' => true,
             ]);
+            if ($branch->wasRecentlyCreated) {
+                SampleRecord::track('branch', [$branch->id]);
+            }
         }
     }
 
-    private function pages(): void
+    /** The doctrine text comes from the design; the other pages are placeholders (demo extras only). */
+    private function pages(bool $extras): void
     {
         $pages = [
             'doctrine' => ['UEC Doctrine', 'The doctrine of the United Evangelical Church are and shall be that the United Evangelical Church affirms its faith in the supreme authority and sufficiency of the Holy Scripture as the word of God; the eternal oneness in the Godhead of the Father, the Son and the Holy Spirit; the love of God to the world manifested in the gift of His Son; the virgin birth of the Lord Jesus Christ; His sinless life; His atoning death; His bodily resurrection; His ascension and His coming again; man\'s fall, alienation, spiritual death, and eternal punishment; the necessity of repentance, and redemption from sin through the propitiatory sacrifice of the Lord Jesus Christ; justification by faith alone; the necessity of the direct work of the Holy Spirit to impart and sustain spiritual life; the essential unity of all who believe in the Lord Jesus Christ; and the obligation resting on those who bear His name to afford evidence of their discipleship by a life of obedience to His commands.'],
@@ -250,8 +284,15 @@ class SampleContentSeeder extends Seeder
             'privacy' => ['Privacy Policy', "**Sample text: replace with the approved privacy policy before launch.**\n\nWe collect only the information needed to run your account, sync your favourites and process subscriptions."],
         ];
 
+        if (! $extras) {
+            $pages = array_intersect_key($pages, ['doctrine' => true]);
+        }
+
         foreach ($pages as $slug => [$title, $body]) {
-            Page::query()->firstOrCreate(['slug' => $slug], ['title' => $title, 'body' => $body, 'published_at' => now()->subDay()]);
+            $page = Page::query()->firstOrCreate(['slug' => $slug], ['title' => $title, 'body' => $body, 'published_at' => now()->subDay()]);
+            if ($page->wasRecentlyCreated) {
+                SampleRecord::track('page', [$page->slug]);
+            }
         }
     }
 
@@ -269,6 +310,7 @@ class SampleContentSeeder extends Seeder
         if (! $member->wasRecentlyCreated) {
             return;
         }
+        SampleRecord::track('user', [$member->id]);
         $member->assignRole('member');
 
         $hymns = Hymn::query()->pluck('id', 'number');

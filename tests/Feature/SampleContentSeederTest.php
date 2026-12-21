@@ -2,15 +2,22 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
 use App\Models\Branch;
+use App\Models\DevotionalEdition;
 use App\Models\DevotionalEntry;
 use App\Models\Event;
+use App\Models\Favourite;
 use App\Models\Hymn;
 use App\Models\Page;
+use App\Models\Program;
+use App\Models\SampleRecord;
 use App\Models\SsLesson;
+use App\Models\SsManual;
 use App\Models\SsPlanWeek;
 use App\Models\User;
 use Database\Seeders\SampleContentSeeder;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class SampleContentSeederTest extends TestCase
@@ -89,6 +96,97 @@ class SampleContentSeederTest extends TestCase
 
         $this->assertSame(0, Hymn::query()->count());
         $this->assertNull(User::query()->where('email', SampleContentSeeder::MEMBER_EMAIL)->first());
+    }
+
+    public function test_production_needs_allow_production_and_gets_content_only(): void
+    {
+        $this->app['env'] = 'production';
+
+        $this->artisan('uec:sample:seed')->expectsOutputToContain('--allow-production')->assertFailed();
+        $this->assertSame(0, Hymn::query()->count());
+
+        $this->artisan('uec:sample:seed', ['--allow-production' => true])
+            ->expectsConfirmation('Add sample content to production?', 'no')
+            ->expectsOutputToContain('Nothing was seeded')
+            ->assertSuccessful();
+        $this->assertSame(0, Hymn::query()->count());
+
+        $this->artisan('uec:sample:seed', ['--allow-production' => true, '--force' => true])->assertSuccessful();
+
+        $this->assertSame(24, Hymn::query()->count());
+        $this->assertSame(16, Event::query()->count());
+        $this->assertNull(User::query()->where('email', SampleContentSeeder::MEMBER_EMAIL)->first());
+        $this->assertSame(['doctrine'], Page::query()->pluck('slug')->all());
+        $this->assertSame(0, SampleRecord::query()->where('record_type', 'user')->count());
+        $this->assertTrue(AuditLog::query()->where('action', 'sample_content.seeded')->where('properties->content_only', true)->exists());
+    }
+
+    public function test_remove_deletes_only_sample_rows_and_keeps_edited_ones(): void
+    {
+        $year = (int) now(config('uec.timezone'))->year;
+        $realHymn = Hymn::factory()->create(['number' => 100]);
+        Event::factory()->create(['title' => 'Real synod']);
+        Page::query()->create(['slug' => 'terms', 'title' => 'Real terms', 'body' => 'Approved.', 'published_at' => now()]);
+
+        $this->seed(SampleContentSeeder::class);
+        $this->assertSame('Real terms', Page::query()->find('terms')->title); // never overwritten
+
+        $sample = Hymn::query()->whereIn('number', [1, 2, 3])->pluck('id', 'number');
+        $member = $this->member();
+        Favourite::query()->insert([
+            ['user_id' => $member->id, 'favouritable_type' => Favourite::TYPE_HYMN, 'favouritable_id' => $sample[2], 'created_at' => now()],
+            ['user_id' => $member->id, 'favouritable_type' => Favourite::TYPE_HYMN, 'favouritable_id' => $realHymn->id, 'created_at' => now()],
+        ]);
+        $program = Program::query()->create([
+            'id' => (string) Str::uuid(), 'user_id' => $member->id, 'name' => 'Real service',
+            'hymn_ids' => [$sample[3], $realHymn->id], 'created_at' => now()->subDay(), 'updated_at' => now()->subDay(),
+        ]);
+
+        // The content team edits sample hymn 1 later: it may be real content now.
+        $this->travel(5)->minutes();
+        Hymn::query()->whereKey($sample[1])->first()->update(['title' => 'Holy, Holy, Holy (approved)']);
+
+        $this->artisan('uec:sample:remove', ['--dry-run' => true])->assertSuccessful();
+        $this->assertSame(25, Hymn::query()->count()); // dry run changes nothing (24 sample + 1 real)
+
+        $this->artisan('uec:sample:remove')->expectsOutputToContain('Kept 1')->assertSuccessful();
+
+        $this->assertEqualsCanonicalizing([1, 100], Hymn::query()->pluck('number')->all());
+        $this->assertSame(['Real synod'], Event::query()->pluck('title')->all());
+        $this->assertSame(0, Branch::query()->count());
+        $this->assertSame(['terms'], Page::query()->pluck('slug')->all());
+        $this->assertSame(0, DevotionalEntry::query()->count());
+        $this->assertNull(DevotionalEdition::query()->find($year));
+        $this->assertNull(SsManual::query()->find($year));
+        $this->assertSame(0, SsLesson::query()->count() + SsPlanWeek::query()->count());
+        $this->assertNull(User::withTrashed()->where('email', SampleContentSeeder::MEMBER_EMAIL)->first());
+
+        // References from real members to removed hymns are cleaned up.
+        $this->assertSame([$realHymn->id], Favourite::query()->where('user_id', $member->id)->pluck('favouritable_id')->all());
+        $program->refresh();
+        $this->assertSame([$realHymn->id], $program->hymn_ids);
+        $this->assertTrue($program->updated_at->isToday());
+        $this->assertTrue(AuditLog::query()->where('action', 'sample_content.removed')->exists());
+
+        // Only the edited hymn is still tracked, and --include-edited removes it.
+        $this->assertSame(['hymn'], SampleRecord::query()->pluck('record_type')->all());
+        $this->artisan('uec:sample:remove', ['--include-edited' => true])->assertSuccessful();
+        $this->assertSame([100], Hymn::query()->pluck('number')->all());
+        $this->assertSame(0, SampleRecord::query()->count());
+        $this->artisan('uec:sample:remove')->expectsOutputToContain('No sample content to remove')->assertSuccessful();
+    }
+
+    public function test_a_manual_holding_real_lessons_is_kept(): void
+    {
+        $year = (int) now(config('uec.timezone'))->year;
+        $this->seed(SampleContentSeeder::class);
+        SsLesson::factory()->create(['manual_year' => $year, 'number' => 18, 'title' => 'A real lesson']);
+
+        $this->artisan('uec:sample:remove')->assertSuccessful();
+
+        $this->assertNotNull(SsManual::query()->find($year));
+        $this->assertSame(['A real lesson'], SsLesson::query()->pluck('title')->all());
+        $this->assertSame(1, SampleRecord::query()->where('record_type', 'ss_manual')->count()); // removable later
     }
 
     /** @return array<string, int> */

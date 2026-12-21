@@ -13,7 +13,7 @@ cp .env.example .env        # set UEC_SURFACE=all, APP_ENV=local, APP_DEBUG=true
 php artisan key:generate
 createdb uec_api && createdb uec_api_test
 php artisan migrate --seed
-php artisan db:seed --class=SampleContentSeeder   # optional sample content from docs/UEC-Designs (refuses in production)
+php artisan uec:sample:seed  # optional sample content from docs/UEC-Designs; uec:sample:remove takes it out
 php artisan uec:admin:create --email=admin@uec.local --name="Local Admin"
 npm run build
 php artisan serve           # API: http://localhost:8000/api/v1 · Dashboard: http://localhost:8000/login
@@ -22,7 +22,7 @@ php artisan queue:work redis --queue=otp,webhooks,notifications,default
 
 ## Quality gates
 ```bash
-php artisan test            # 130 tests on PostgreSQL
+php artisan test            # 133 tests on PostgreSQL
 vendor/bin/pint --test
 npm run typecheck && npm run build
 ```

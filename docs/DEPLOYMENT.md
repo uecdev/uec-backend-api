@@ -151,3 +151,26 @@ php artisan queue:work redis --queue=otp,webhooks,notifications,default
 php artisan schedule:work
 ```
 With `MAIL_MAILER=log`, OTP emails are written to `storage/logs`. WhatsApp OTPs are skipped (and logged) when WhatsApp is not configured in `local`.
+
+## 12. Sample content in production
+For a demo before launch you can load the sample hymns, Daily Delight readings, Sunday School manual, events, branches and doctrine page from `docs/UEC-Designs`. In production the command adds **content only**: it creates no sample account and no placeholder about, anthem, terms or privacy pages. Real users see this content until you remove it.
+
+```bash
+cd /var/www/apps/uec/api/current
+php artisan uec:sample:seed --allow-production      # asks for confirmation; --force skips it
+```
+
+**Remove it before the real content goes in.** Hymn numbers, reading dates and lesson numbers are unique, so the sample rows block imports of the real hymnal, devotional and manual:
+
+```bash
+php artisan uec:sample:remove --dry-run             # shows what would go and what is kept
+php artisan uec:sample:remove                       # asks for confirmation; --force skips it
+```
+
+- **Only sample rows are deleted.** The command removes just the rows the seeder recorded in `sample_records`. It never touches content that existed before seeding or was added later.
+- **Edited rows are kept.** A sample row the content team edited after seeding stays, because it may be real content now. Add `--include-edited` to remove those too.
+- **Filled containers are kept.** An edition or manual stays while it still holds real readings or lessons.
+- **Members' data is tidied.** Removed hymns and lessons disappear from members' favourites and programs. Programs get a new `updated_at`, so devices pick up the change.
+- **Both actions are audited** as `sample_content.seeded` and `sample_content.removed`, and the caches are refreshed.
+
+Run these on the **API** server only. Both surfaces share one database, so there is no need to repeat them on the admin server.

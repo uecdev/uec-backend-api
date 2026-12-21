@@ -101,6 +101,7 @@ erDiagram
 | `push_campaigns` | Admin/system pushes with audience filters and delivery counts |
 | `notification_logs` | Per-channel delivery attempts (masked destination) |
 | `audit_logs` | Admin actions, security events, gateway-driven changes (redacted properties) |
+| `sample_records` | Rows created by the sample content seeder (`record_type`, `record_key`), so `uec:sample:remove` deletes exactly those |
 | `integration_logs` | Outbound calls: integration, operation, status, duration (no bodies) |
 | `feedback`, `feedback_attachments` | Member/guest feedback and private files |
 | `jobs`, `failed_jobs`, `job_batches`, `cache`, `cache_locks` | Laravel infrastructure (Redis is used for queue/cache in production) |

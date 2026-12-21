@@ -13,7 +13,7 @@ npm run typecheck && npm run build
 `phpunit.xml` targets the `uec_api_test` database (credentials from `.env`), uses array cache/mail and the sync queue, and disables the Have I Been Pwned lookup. `Http::preventStrayRequests()` is on in every test: **no test can reach a real third-party API**, so every integration is exercised against an explicit fake.
 
 ## 2. Current results
-**130 tests, 965 assertions, all passing** (PostgreSQL 18.6, PHP 8.5, Laravel 13.42), plus TypeScript strict type-check and production Vite build.
+**133 tests, 1007 assertions, all passing** (PostgreSQL 18.6, PHP 8.5, Laravel 13.42), plus TypeScript strict type-check and production Vite build.
 
 | Suite | File | Covers |
 |---|---|---|
@@ -30,7 +30,7 @@ npm run typecheck && npm run build
 | Push delivery | `tests/Feature/PushDeliveryTest.php` | Device registration → transactional push payload (route/type, Android channel, APNs) + delivery log, payload errors never prune tokens (only token-blaming `INVALID_ARGUMENT`/`UNREGISTERED`), expired OAuth token refreshed and retried, 429/5xx wait for `Retry-After` (capped) and retry once, stale devices pruned, admin test push to an account's devices |
 | Cloudinary media | `tests/Feature/CloudinaryMediaTest.php` | Path → resource type mapping (audio = video, images, raw), admin audio upload as `authenticated` with a valid signature, the app's 15-minute download link (signature + expiry), signed CDN mode, delete with CDN invalidation, feedback PDF → raw + admin redirect, disk round trip (health check), copying existing files with dry run / missing files |
 | Email delivery | `tests/Feature/EmailDeliveryTest.php` | Resend primary payload + logged email id, ZeptoMail failover on rejection and when Resend is unconfigured, OTP fails loudly when every provider fails, Resend webhook signature (invalid / expired / unconfigured), de-dup, delivery status never downgraded, permanent bounce + complaint suppression (transient bounce does not), suppressed users get no notice email, email OTP verification lifts suppression, per-provider admin test email |
-| Sample content | `tests/Feature/SampleContentSeederTest.php` | `SampleContentSeeder` content is served by the API (hymns, devotional for every day, manual + Sunday plan, events, branches, pages), the sample member can sign in with favourites and a program, re-running changes nothing and keeps admin edits, refuses in production |
+| Sample content | `tests/Feature/SampleContentSeederTest.php` | `SampleContentSeeder` content is served by the API (hymns, devotional for every day, manual + Sunday plan, events, branches, pages), the sample member can sign in with favourites and a program, re-running changes nothing and keeps admin edits, `db:seed` refuses in production, `uec:sample:seed` needs `--allow-production` there and seeds content only, `uec:sample:remove` deletes only tracked sample rows (keeps edited ones and real content, cleans members' favourites/programs, dry run changes nothing) |
 | Admin access | `tests/Feature/Admin/AdminAccessTest.php` | Every dashboard page renders, guests/members refused, **per-role permission boundaries**, nav filtering, admin login + rate limit + audit, suspended admins, security headers |
 | Admin workflows | `tests/Feature/Admin/AdminWorkflowsTest.php` | Hymn editor (stanzas, categories, solfa, duplicate numbers), audio upload/delete on private storage, devotional editor + CSV import (atomic validation), suspend/reactivate, remote config validation, push scheduling/cancel + route validation, payment re-verify/refund + subscription cancel, plan price change + Paystack sync, admin creation with one-time password + last-super-admin protection, all reports render + CSV export |
 | Unit | `tests/Unit/SupportTest.php` | Phone normalisation, masking, USFM validation, kobo formatting |
@@ -41,9 +41,11 @@ npm run typecheck && npm run build
 - `phpunit.xml` blanks the Cloudinary and Firebase credentials, so a developer's real accounts in `.env` never reach a test.
 - API requests are stateless: `TestCase::call()` forgets the Sanctum user between `/api/*` requests, so each request authenticates from its own bearer token.
 
-## Sample content (local and demo only)
+## Sample content
 ```bash
-php artisan db:seed --class=SampleContentSeeder
+php artisan uec:sample:seed            # or: php artisan db:seed --class=SampleContentSeeder
+php artisan uec:sample:remove --dry-run
+php artisan uec:sample:remove
 ```
 Adds content taken from `docs/UEC-Designs`, dated in the current year (Lagos time):
 - **Hymns:** 24 public-domain hymns, including 1–14 from the hymnal list. Hymn 12, *Glory Be to God the Father*, has full details and sample solfa. There is no audio.
@@ -53,7 +55,9 @@ Adds content taken from `docs/UEC-Designs`, dated in the current year (Lagos tim
 - **Pages:** the design's doctrine text, plus clearly marked sample about, anthem, terms and privacy pages.
 - **Sample member:** `praise@example.com` / `Password123`, with favourites, a "Sunday Service" program and a week of reading progress.
 
-Existing rows are never overwritten, so running it again is safe. It refuses to run when `APP_ENV=production`.
+Existing rows are never overwritten, so running it again is safe. Each row it creates is recorded in `sample_records`, and `uec:sample:remove` deletes only those rows. It keeps any sample row edited after seeding (`--include-edited` removes those too) and any edition or manual that still holds real entries or lessons. It also removes the sample hymns and lessons from members' favourites and programs.
+
+In production, `db:seed` refuses. `uec:sample:seed --allow-production` seeds **content only**: no sample account and no placeholder pages. See [DEPLOYMENT.md](DEPLOYMENT.md#12-sample-content-in-production).
 
 ## 4. Contract check against the OpenAPI spec
 ```bash
