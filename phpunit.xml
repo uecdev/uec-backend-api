@@ -38,6 +38,13 @@
         <env name="FIREBASE_PROJECT_ID" value=""/>
         <env name="FIREBASE_CREDENTIALS" value="storage/framework/testing/no-firebase.json"/>
         <env name="FIREBASE_CREDENTIALS_BASE64" value=""/>
+        <!-- Keep a developer's real Cloudinary account out of the tests; tests configure their own. -->
+        <env name="CLOUDINARY_CLOUD_NAME" value=""/>
+        <env name="CLOUDINARY_API_KEY" value=""/>
+        <env name="CLOUDINARY_API_SECRET" value=""/>
+        <env name="CLOUDINARY_FOLDER" value="uec"/>
+        <env name="CLOUDINARY_PRIVATE_FOLDER" value="private"/>
+        <env name="CLOUDINARY_PRIVATE_DELIVERY" value="download"/>
         <env name="LOG_STACK" value="single"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>

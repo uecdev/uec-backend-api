@@ -11,6 +11,7 @@ class DatabaseSeeder extends Seeder
      * devotionals, lessons, events and branches are entered by UEC's content team
      * through the admin dashboard (or imported, e.g. `php artisan uec:bible:import`).
      * Create the first administrator with `php artisan uec:admin:create`.
+     * For local or demo data run `php artisan db:seed --class=SampleContentSeeder`.
      */
     public function run(): void
     {

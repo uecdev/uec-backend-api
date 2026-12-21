@@ -1,0 +1,118 @@
+<?php
+
+/*
+ * Sample Daily Delight readings for local development. The first entry is the January 1
+ * reading from the "Reading" / "Full Reading" designs. The seeder fills every day of the
+ * year by cycling through these entries. Memory verses are quoted from the KJV.
+ */
+
+return [
+    [
+        'title' => 'Keys to Notable and Undeniable Good Successes',
+        'passage' => 'Joshua 1:1-9',
+        'memory_verse_text' => 'Thy word have I hid in mine heart, that I might not sin against thee.',
+        'memory_verse_ref' => 'Psalm 119:11',
+        'body' => "In the passage today, we see Joshua standing at the brink of a journey given the responsibility to lead the Israelites into the Promised Land following Moses passing [(v.1-4)](bible:Joshua 1:1-4). Amidst this task God offers Joshua keys to his success saying \"...Be strong... Courageous... Follow all the laws... Keep this Book of the Law... Meditate on it day and night... Make sure to obey everything written in it. Then you will achieve prosperity and triumph\" [(vv.5-9)](bible:Joshua 1:5-9).\n\nThis through the leadership over the last few years has walked on this path. There are records of notable and undeniable \"Good Success\" accomplishments. Our successes were rooted in obedience to God's directives and faith in His assurances. This year we look out for more in the same direction; and the keys revealed here are that we should be strong, courageous, follow the laws of success, keep the Bible at heart, meditate on God's words, and obey Him in all things to keep the ripples of success active.\n\nThis year is a divine gift. With a quiet determination and unshakeable spirit in using these keys, we shall see more of God's successes than we have expected in our personal and corporate lives; for in the same measure that Joshua was promised, so are we if we mind the keys.",
+        'declaration' => 'This year, we are focused, determined and capable of achieving notable and undeniable success in all things through God.',
+        'prayer' => 'Lord, guide our steps and establish the works of our hands to achieve the successes You have ordained for us this year.',
+    ],
+    [
+        'title' => 'The Shepherd Who Supplies',
+        'passage' => 'Psalm 23:1-6',
+        'memory_verse_text' => 'The LORD is my shepherd; I shall not want.',
+        'memory_verse_ref' => 'Psalm 23:1',
+        'body' => "David wrote as one who knew sheep. A shepherd leads, feeds, protects and restores. When David says \"I shall not want\" [(v.1)](bible:Psalm 23:1), he is not boasting of riches but resting in the care of the Shepherd.\n\nEven in the valley of the shadow of death, the Shepherd is present [(v.4)](bible:Psalm 23:4). Whatever valley you walk through today, you do not walk alone.",
+        'declaration' => 'The Lord is my shepherd; I lack nothing that I need today.',
+        'prayer' => 'Good Shepherd, lead me beside still waters and restore my soul today.',
+    ],
+    [
+        'title' => 'Trust Beyond Understanding',
+        'passage' => 'Proverbs 3:1-8',
+        'memory_verse_text' => 'Trust in the LORD with all thine heart; and lean not unto thine own understanding.',
+        'memory_verse_ref' => 'Proverbs 3:5',
+        'body' => "Our understanding is limited; God's is not. Solomon urges us to trust the Lord with *all* our heart, not part of it [(v.5)](bible:Proverbs 3:5).\n\nWhen we acknowledge Him in all our ways, He directs our paths [(v.6)](bible:Proverbs 3:6). Bring today's decisions to Him before you make them.",
+        'declaration' => 'I trust the Lord with all my heart, and He directs my path.',
+        'prayer' => 'Father, I lay my plans before You. Direct my steps today.',
+    ],
+    [
+        'title' => 'Renewed Strength',
+        'passage' => 'Isaiah 40:28-31',
+        'memory_verse_text' => 'But they that wait upon the LORD shall renew their strength; they shall mount up with wings as eagles; they shall run, and not be weary; and they shall walk, and not faint.',
+        'memory_verse_ref' => 'Isaiah 40:31',
+        'body' => "Even the young grow tired, Isaiah says [(v.30)](bible:Isaiah 40:30). Human strength runs out. But the everlasting God does not faint nor grow weary.\n\nWaiting on the Lord is not idleness; it is drawing strength from Him. Those who wait shall mount up with wings as eagles.",
+        'declaration' => 'As I wait on the Lord, my strength is renewed.',
+        'prayer' => 'Lord, where I am weary, renew my strength by Your Spirit.',
+    ],
+    [
+        'title' => 'All Things Through Christ',
+        'passage' => 'Philippians 4:10-13',
+        'memory_verse_text' => 'I can do all things through Christ which strengtheneth me.',
+        'memory_verse_ref' => 'Philippians 4:13',
+        'body' => "Paul had learned contentment in plenty and in want [(v.12)](bible:Philippians 4:12). His strength did not come from circumstances but from Christ.\n\nThis verse is not a promise that we will get everything we want, but that Christ will strengthen us for everything we face.",
+        'declaration' => 'Christ strengthens me for every situation I face today.',
+        'prayer' => 'Lord Jesus, teach me to be content and strong in You.',
+    ],
+    [
+        'title' => 'First Things First',
+        'passage' => 'Matthew 6:25-34',
+        'memory_verse_text' => 'But seek ye first the kingdom of God, and his righteousness; and all these things shall be added unto you.',
+        'memory_verse_ref' => 'Matthew 6:33',
+        'body' => "Jesus points to the birds of the air and the lilies of the field [(vv.26-28)](bible:Matthew 6:26-28). If God cares for them, how much more for us?\n\nWorry divides the heart. Seeking God's kingdom first puts every other concern in its proper place.",
+        'declaration' => 'I put God\'s kingdom first, and He takes care of my needs.',
+        'prayer' => 'Father, help me to seek You first in all I do today.',
+    ],
+    [
+        'title' => 'New Every Morning',
+        'passage' => 'Lamentations 3:19-26',
+        'memory_verse_text' => 'It is of the LORD\'s mercies that we are not consumed, because his compassions fail not. They are new every morning: great is thy faithfulness.',
+        'memory_verse_ref' => 'Lamentations 3:22-23',
+        'body' => "Jeremiah wrote amid the ruins of Jerusalem. Yet in the middle of his lament he remembered God's mercies [(v.21)](bible:Lamentations 3:21).\n\nEvery morning brings a fresh supply of God's compassion. Yesterday's failures do not cancel today's mercies.",
+        'declaration' => 'God\'s mercies are new for me this morning; great is His faithfulness.',
+        'prayer' => 'Faithful God, thank You for mercies that never fail.',
+    ],
+    [
+        'title' => 'Working for Good',
+        'passage' => 'Romans 8:26-30',
+        'memory_verse_text' => 'And we know that all things work together for good to them that love God, to them who are the called according to his purpose.',
+        'memory_verse_ref' => 'Romans 8:28',
+        'body' => "Not everything that happens is good, but God works all things together for good for those who love Him [(v.28)](bible:Romans 8:28).\n\nWhen we do not know what to pray, the Spirit intercedes for us [(v.26)](bible:Romans 8:26). We are never left without help.",
+        'declaration' => 'God is working all things together for my good.',
+        'prayer' => 'Holy Spirit, intercede for me where I lack words today.',
+    ],
+    [
+        'title' => 'A Life of Prayer',
+        'passage' => '1 Thessalonians 5:16-24',
+        'memory_verse_text' => 'Pray without ceasing.',
+        'memory_verse_ref' => '1 Thessalonians 5:17',
+        'body' => "Paul gives three short commands: rejoice evermore, pray without ceasing, in every thing give thanks [(vv.16-18)](bible:1 Thessalonians 5:16-18).\n\nPraying without ceasing means living in constant conversation with God, turning every moment into an opportunity to speak with Him.",
+        'declaration' => 'I walk in constant fellowship with God through prayer.',
+        'prayer' => 'Lord, teach me to pray without ceasing and give thanks in everything.',
+    ],
+    [
+        'title' => 'Abiding in the Vine',
+        'passage' => 'John 15:1-8',
+        'memory_verse_text' => 'I am the vine, ye are the branches: He that abideth in me, and the same bringeth forth much fruit: for without me ye can do nothing.',
+        'memory_verse_ref' => 'John 15:5',
+        'body' => "A branch does not strain to bear fruit; it simply stays connected to the vine. Jesus calls us to abide in Him [(v.4)](bible:John 15:4).\n\nFruitfulness is the result of fellowship. Stay close to Christ today and fruit will follow.",
+        'declaration' => 'I abide in Christ, and I bear much fruit.',
+        'prayer' => 'Lord Jesus, keep me connected to You in all I do.',
+    ],
+    [
+        'title' => 'A Very Present Help',
+        'passage' => 'Psalm 46:1-11',
+        'memory_verse_text' => 'God is our refuge and strength, a very present help in trouble.',
+        'memory_verse_ref' => 'Psalm 46:1',
+        'body' => "Though the earth be removed and the mountains carried into the sea, God remains our refuge [(v.2)](bible:Psalm 46:2).\n\n\"Be still, and know that I am God\" [(v.10)](bible:Psalm 46:10). In the noise of trouble, stillness before God brings peace.",
+        'declaration' => 'God is my refuge and strength; I will not fear.',
+        'prayer' => 'Lord, quiet my heart and help me to be still before You.',
+    ],
+    [
+        'title' => 'Do Not Grow Weary',
+        'passage' => 'Galatians 6:7-10',
+        'memory_verse_text' => 'And let us not be weary in well doing: for in due season we shall reap, if we faint not.',
+        'memory_verse_ref' => 'Galatians 6:9',
+        'body' => "Every farmer knows that harvest follows sowing, but not immediately [(v.7)](bible:Galatians 6:7). Doing good can feel unrewarded for a season.\n\nPaul encourages us to keep sowing. The harvest will come in due season, if we do not give up.",
+        'declaration' => 'I will not grow weary in doing good; my harvest is coming.',
+        'prayer' => 'Father, give me patience to keep doing good until the harvest.',
+    ],
+];
